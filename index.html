@@ -423,7 +423,7 @@ function commit(it, d, label) {
   var amt = Number(it.amount) || 0, sign = it.kind === 'Refund' ? -1 : 1;
   if (it.kind !== 'Income') {
     if (d.dest === 'personal') S.personal += sign * amt;
-    else if (d.dest === 'home') S.home += sign * amt;
+    else if (d.dest === 'home') { S.home += sign * amt; if (S.stats[S.defaultBusiness]) S.stats[S.defaultBusiness].spend += sign * amt; }   // Home bills count toward Bushmill
     else if (S.stats[d.business]) S.stats[d.business].spend += sign * amt;
   } else if (S.stats[d.business]) S.stats[d.business].income += amt;
   var where = d.dest === 'personal' ? 'Personal' : d.dest === 'home' ? 'Home' + (d.type ? ' · ' + d.type : '') : d.business + (d.type ? ' · ' + d.type : '');
