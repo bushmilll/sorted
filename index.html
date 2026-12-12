@@ -256,17 +256,20 @@ function openHistory(which) {
   var close = function(){ h.classList.remove('on'); };
   var draw = function(list){
     var now = new Date(), mon = new Date(now); mon.setHours(0,0,0,0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-    var week = 0, month = 0, year = 0, groups = [], cur = null;
+    var week = 0, month = 0, year = 0, got = 0, groups = [], cur = null;
     (list || []).forEach(function(x){
       var d = new Date(x.date), a = Number(x.amount) || 0;
-      if (d >= mon) week += a;
-      if (d.getFullYear() === now.getFullYear()) { year += a; if (d.getMonth() === now.getMonth()) month += a; }
+      if (x.income) { if (d.getFullYear() === now.getFullYear()) got += a; }
+      else {
+        if (d >= mon) week += a;
+        if (d.getFullYear() === now.getFullYear()) { year += a; if (d.getMonth() === now.getMonth()) month += a; }
+      }
       var key = d.getFullYear() + '-' + d.getMonth();
       if (!cur || cur.key !== key) { cur = { key: key, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), total: 0, rows: [] }; groups.push(cur); }
-      cur.total += a; cur.rows.push(x);
+      if (!x.income) cur.total += a; cur.rows.push(x);
     });
     var body = '<div class="hbig">' + fmt(year) + '</div><div class="lbl" style="margin-top:6px">Spent in ' + now.getFullYear() + '</div>'
-      + '<div class="hsum"><span>This week <b>' + fmt(week) + '</b></span><span>This month <b>' + fmt(month) + '</b></span></div>';
+      + '<div class="hsum"><span>This week <b>' + fmt(week) + '</b></span><span>This month <b>' + fmt(month) + '</b></span>' + (got ? '<span>Came in <b style="color:var(--bush)">' + fmt(got) + '</b></span>' : '') + '</div>';
     if (!groups.length) body += '<div class="sub" style="margin-top:40px;color:var(--mute);font-size:13px">Nothing here yet.</div>';
     groups.forEach(function(g){
       body += '<div class="hmon"><div class="lbl" style="color:var(--ink)">' + esc(g.label) + '</div><div class="lbl">' + fmt(g.total) + '</div></div>';
@@ -274,7 +277,7 @@ function openHistory(which) {
         var d = new Date(x.date), sub = [d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), x.type, x.note].filter(Boolean).map(esc).join(' · ');
         var amt = split(x.amount);
         body += '<div class="hrow"><div class="grow"><div>' + esc(x.store || 'Unknown') + (x.test ? '<span class="tag">test</span>' : '') + '</div><div class="sub">' + sub + '</div></div>'
-          + '<div>$' + amt.d + '<span style="color:var(--dim)">.' + amt.c + '</span></div></div>';
+          + '<div' + (x.income ? ' style="color:var(--bush)"' : '') + '>' + (x.income ? '+' : '') + '$' + amt.d + '<span style="color:var(--dim)">.' + amt.c + '</span></div></div>';
       });
     });
     h.innerHTML = '<div class="app">' + top + body + '</div>';
@@ -297,7 +300,7 @@ function saveHC(){ try { localStorage.setItem('sorted_hist', JSON.stringify(HC))
 var prefetching = false;
 function prefetchHistory() {
   if (prefetching || !S || DEMO) return; prefetching = true;
-  var list = (S.businesses || []).concat(['Personal']), left = list.length;
+  var list = (S.businesses || []).concat(['Personal', 'Home']), left = list.length;
   list.forEach(function(w){
     call('getHistory', [w], function(r){ HC[w] = r; saveHC(); if (--left === 0) prefetching = false; },
       function(){ if (--left === 0) prefetching = false; });
@@ -357,10 +360,10 @@ function cardHTML(it) {
 function emptyHTML() {
   var rows = S.businesses.map(function(b){
     var s = S.stats[b];
-    return '<div class="prow"><div class="top"><div class="lbl" style="display:flex;align-items:center;gap:8px;color:var(--ink)">'+dot(b)+esc(short(b))+' · profit</div><div class="big">'+fmt(s.income - s.spend)+'</div></div>'
+    return '<div class="prow tile" data-which="'+esc(b)+'"><div class="top"><div class="lbl" style="display:flex;align-items:center;gap:8px;color:var(--ink)">'+dot(b)+esc(short(b))+' · profit</div><div class="big">'+fmt(s.income - s.spend)+'</div></div>'
       + '<div class="sub">'+fmt(s.income)+' in · '+fmt(s.spend)+' out</div></div>';
   }).join('');
-  rows += '<div class="prow" style="border:none"><div class="top"><div class="lbl" style="display:flex;align-items:center;gap:8px">'+dot('Home')+'Home costs</div><div style="font-size:14px;color:var(--mute)">'+fmt(S.home)+'</div></div></div>';
+  rows += '<div class="prow tile" data-which="Home" style="border:none"><div class="top"><div class="lbl" style="display:flex;align-items:center;gap:8px">'+dot('Home')+'Home costs</div><div style="font-size:14px;color:var(--mute)">'+fmt(S.home)+'</div></div></div>';
   var rec = S.recent.length ? '<div class="recent"><div class="lbl">Filed recently</div>' + S.recent.map(function(r){
       return '<div class="ritem" data-rid="'+esc(r.id)+'" style="cursor:pointer">'+dot(r.where.split(' · ')[0])+'<div class="grow"><div>'+esc(r.store)+' · $'+Number(r.amount).toFixed(2)+'</div><div class="sub" style="margin-top:2px">'+esc(r.where)+'</div></div><span style="color:var(--dim);font-size:18px">›</span></div>';
     }).join('') + '</div>' : '';
