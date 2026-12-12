@@ -134,7 +134,7 @@ function post(body, ok, fail) {
   fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
     .then(function(r){ return r.json(); }).then(ok).catch(function(){ fail(new Error('No connection. Try again.')); });
 }
-function forget(){ KEY = null; try { localStorage.removeItem('sorted_token'); } catch (e) {} }
+function forget(){ KEY = null; HC = {}; try { localStorage.removeItem('sorted_token'); localStorage.removeItem('sorted_hist'); } catch (e) {} }
 
 /* ── lock screen: set or enter your passcode once per phone ── */
 function lockScreen(msg) {
@@ -181,6 +181,7 @@ function load() {
       history.replaceState(null, '', location.pathname);
     }
     render();
+    setTimeout(prefetchHistory, 400);
   });
 }
 window.addEventListener('hashchange', function(){ if (KEY) load(); });
@@ -200,11 +201,8 @@ function openHistory(which) {
   if (!h) { h = document.createElement('div'); h.id = 'hist'; h.className = 'hist'; document.body.appendChild(h); }
   var color = COLORS[which] || 'var(--mute)';
   var top = '<div class="top"><button class="lbl" id="hBack" style="background:none;border:0;padding:0">&larr; Back</button><div class="lbl" style="color:'+color+'">'+esc(which === 'Personal' ? 'Personal' : short(which))+'</div></div>';
-  h.innerHTML = '<div class="app">' + top + '<div class="lbl" style="margin-top:40px">Loading…</div></div>';
-  requestAnimationFrame(function(){ h.classList.add('on'); });
   var close = function(){ h.classList.remove('on'); };
-  document.getElementById('hBack').onclick = close;
-  call('getHistory', [which], function(list){
+  var draw = function(list){
     var now = new Date(), mon = new Date(now); mon.setHours(0,0,0,0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
     var week = 0, month = 0, year = 0, groups = [], cur = null;
     (list || []).forEach(function(x){
@@ -229,7 +227,29 @@ function openHistory(which) {
     });
     h.innerHTML = '<div class="app">' + top + body + '</div>';
     document.getElementById('hBack').onclick = close;
-  }, function(e){ close(); showErr(e); });
+  };
+  // Show what we already have instantly, then refresh quietly in the background.
+  if (HC[which]) draw(HC[which]);
+  else { h.innerHTML = '<div class="app">' + top + '<div class="lbl" style="margin-top:40px">Loading…</div></div>'; document.getElementById('hBack').onclick = close; }
+  requestAnimationFrame(function(){ h.classList.add('on'); });
+  call('getHistory', [which], function(list){
+    var fresh = JSON.stringify(list) !== JSON.stringify(HC[which]);
+    HC[which] = list; saveHC();
+    if (fresh && h.classList.contains('on')) draw(list);
+  }, function(e){ if (!HC[which]) { close(); showErr(e); } });
+}
+
+/* history cache: fetched in the background right after the app opens */
+var HC = {}; try { HC = JSON.parse(localStorage.getItem('sorted_hist') || '{}'); } catch (e) {}
+function saveHC(){ try { localStorage.setItem('sorted_hist', JSON.stringify(HC)); } catch (e) {} }
+var prefetching = false;
+function prefetchHistory() {
+  if (prefetching || !S || DEMO) return; prefetching = true;
+  var list = (S.businesses || []).concat(['Personal']), left = list.length;
+  list.forEach(function(w){
+    call('getHistory', [w], function(r){ HC[w] = r; saveHC(); if (--left === 0) prefetching = false; },
+      function(){ if (--left === 0) prefetching = false; });
+  });
 }
 
 /* ── main render ── */
