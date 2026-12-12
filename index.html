@@ -12,6 +12,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -106,6 +107,9 @@
   .bg{display:inline-block;font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bg);background:#E8C468;border-radius:99px;padding:2px 7px;margin-left:8px;vertical-align:2px}
   .ptr{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 6px);text-align:center;font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);opacity:0;pointer-events:none;z-index:30;transition:opacity .15s}
   .app.pulling{transition:none}
+  .nbar{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;font-size:13px}
+  .nbar .grow{flex:1;color:var(--mute)}
+  .nbar button{background:var(--ink);color:var(--bg);border:none;border-radius:99px;font-size:12px;font-weight:600;padding:8px 12px}
   .edithint{font-size:11px;color:var(--dim);margin-top:6px}
 </style>
 </head>
@@ -169,7 +173,7 @@ function lockScreen(msg) {
       go.disabled = true;
       post({ action: 'pair', pin: a }, function(r){
         if (!r.ok) return lockScreen(r.error === 'locked' ? '' : r.error);
-        KEY = r.token; try { localStorage.setItem('sorted_token', KEY); } catch (e) {}
+        KEY = r.token; try { localStorage.setItem('sorted_token', KEY); } catch (e) {} shareToken();
         load();
       }, function(e){ lockScreen(e.message); });
     };
@@ -190,6 +194,37 @@ function load() {
   });
 }
 window.addEventListener('hashchange', function(){ if (KEY) load(); });
+
+/* ── Sorted's own notifications (Web Push) ── */
+var SWREG = null;
+if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').then(function(r){ SWREG = r; shareToken(); if (S) render(); }).catch(function(){});
+function shareToken() {   // the notification worker needs this phone's token to look up what a buzz was about
+  if (!KEY || !window.indexedDB) return;
+  var r = indexedDB.open('sorted', 1);
+  r.onupgradeneeded = function(){ r.result.createObjectStore('kv'); };
+  r.onsuccess = function(){ try { r.result.transaction('kv', 'readwrite').objectStore('kv').put(KEY, 'token'); } catch (e) {} };
+}
+function pushNeeded() {
+  if (DEMO) return /push/.test(location.search);
+  if (!SWREG || !('PushManager' in window) || !window.Notification) return false;
+  try { if (localStorage.getItem('sorted_push') === '1' && Notification.permission === 'granted') return false; } catch (e) {}
+  return Notification.permission !== 'denied';
+}
+function enablePush() {
+  var b = document.getElementById('nOn'); if (b) { b.disabled = true; b.textContent = '…'; }
+  var keyP = new Promise(function(ok, no){ call('getPushKey', [], ok, no); });
+  Notification.requestPermission().then(function(perm){
+    if (perm !== 'granted') throw new Error('Notifications are off for Sorted in iPhone Settings.');
+    return keyP;
+  }).then(function(PUSH_KEY){
+    var raw = atob(PUSH_KEY.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((PUSH_KEY.length + 3) % 4)), key = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i);
+    return SWREG.pushManager.getSubscription().then(function(old){ return old || SWREG.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); });
+  }).then(function(sub){
+    shareToken();
+    call('savePushSub', [sub.toJSON()], function(){ try { localStorage.setItem('sorted_push', '1'); } catch (e) {} toast('Notifications on'); render(); });
+  }).catch(function(e){ showErr(e); render(); });
+}
 
 /* ── helpers ── */
 function el(h){ var d=document.createElement('div'); d.innerHTML=h.trim(); return d.firstChild; }
@@ -264,7 +299,8 @@ function render() {
   var st = bz.map(function(b){ return '<div class="tile" data-which="'+esc(b)+'"><div class="lbl" style="color:'+COLORS[b]+'">'+esc(short(b))+'</div><div class="v">'+fmt(S.stats[b].spend)+'</div></div>'; }).join('')
     + '<div class="tile" data-which="Personal"><div class="lbl">Personal</div><div class="v">'+fmt(S.personal)+'</div></div>';
   var head = '<div class="top"><div class="brand">SORTED</div><div class="lbl">'+S.inbox.length+' to sort</div></div>'
-    + '<div class="stats">'+st+'</div><div class="lbl note" style="color:var(--dim)">Spent in '+S.year+'</div>';
+    + '<div class="stats">'+st+'</div><div class="lbl note" style="color:var(--dim)">Spent in '+S.year+'</div>'
+    + (pushNeeded() ? '<div class="nbar"><div class="grow">Get buzzes with the Sorted icon</div><button id="nOn">Turn on</button></div>' : '');
 
   if (!S.inbox.length) {
     app.innerHTML = head + emptyHTML() + footHTML(false);
@@ -284,6 +320,7 @@ function render() {
     document.getElementById('bPers').onclick = function(){ fly(document.querySelector('.card:last-child'), 1, function(){ toPersonal(S.inbox[0]); }); };
   }
   bindFoot();
+  var nb = document.getElementById('nOn'); if (nb) nb.onclick = enablePush;
 }
 
 function cardHTML(it) {
