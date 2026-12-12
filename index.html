@@ -75,9 +75,9 @@
   .ritem .grow div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .fix{background:none;border:1px solid var(--line);border-radius:99px;font-size:11px;padding:6px 10px;color:var(--mute)}
   /* sheet */
-  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .2s}
+  .scrim{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .2s}
   .scrim.on{opacity:1;pointer-events:auto}
-  .sheet{position:fixed;left:0;right:0;bottom:0;max-width:440px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--card);border-top:1px solid var(--line);border-radius:28px 28px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom) + 24px);transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:14px}
+  .sheet{position:fixed;z-index:50;left:0;right:0;bottom:0;max-width:440px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--card);border-top:1px solid var(--line);border-radius:28px 28px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom) + 24px);transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:14px}
   .sheet.on{transform:none}
   .sheet>*{flex-shrink:0}
   .grab{width:40px;height:4px;border-radius:4px;background:#3A3A3F;align-self:center}
@@ -99,7 +99,7 @@
   .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
   .seg button{height:44px;border:none;background:transparent;color:var(--mute);font-size:13px;font-weight:600}
   .seg button.on{background:var(--ink);color:var(--bg)}
-  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translate(-50%,250%);opacity:0;transition:transform .25s,opacity .25s;width:calc(100% - 40px);max-width:400px;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:13px;z-index:20}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translate(-50%,250%);opacity:0;transition:transform .25s,opacity .25s;z-index:60;width:calc(100% - 40px);max-width:400px;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:13px;z-index:20}
   .toast.on{transform:translate(-50%,0);opacity:1}
   .toast button{background:none;border:none;color:var(--bg);font-size:11px;font-weight:600;letter-spacing:.05em}
   .loading{margin:120px auto;color:var(--mute);font-size:13px}
@@ -276,12 +276,20 @@ function openHistory(which) {
       g.rows.forEach(function(x){
         var d = new Date(x.date), sub = [d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), x.type, x.note].filter(Boolean).map(esc).join(' · ');
         var amt = split(x.amount);
-        body += '<div class="hrow"><div class="grow"><div>' + esc(x.store || 'Unknown') + (x.test ? '<span class="tag">test</span>' : '') + '</div><div class="sub">' + sub + '</div></div>'
+        var tap = x.id && !x.income;
+        body += '<div class="hrow"' + (tap ? ' data-hid="' + esc(x.id) + '" style="cursor:pointer"' : '') + '><div class="grow"><div>' + esc(x.store || 'Unknown') + (x.test ? '<span class="tag">test</span>' : '') + '</div><div class="sub">' + sub + '</div></div>'
           + '<div' + (x.income ? ' style="color:var(--bush)"' : '') + '>' + (x.income ? '+' : '') + '$' + amt.d + '<span style="color:var(--dim)">.' + amt.c + '</span></div></div>';
       });
     });
     h.innerHTML = '<div class="app">' + top + body + '</div>';
     document.getElementById('hBack').onclick = close;
+    Array.prototype.forEach.call(h.querySelectorAll('[data-hid]'), function(row){
+      row.onclick = function(){
+        var x = (list || []).find(function(y){ return String(y.id) === row.dataset.hid; }); if (!x) return;
+        var where = which === 'Personal' ? 'Personal' : /^Home · /.test(x.type || '') ? x.type : which === 'Home' ? 'Home · ' + (x.type || '') : which + (x.type ? ' · ' + x.type : '');
+        openBiz({ id: x.id, store: x.store, amount: x.amount, kind: 'Expense', date: x.date }, { refile: true, where: where, after: function(){ openHistory(which); } });
+      };
+    });
   };
   // Show what we already have instantly, then refresh quietly in the background.
   if (HC[which]) draw(HC[which]);
@@ -440,13 +448,13 @@ function commit(it, d, label) {
 }
 
 /* change how something already filed is filed: take it back out, fix the name if needed, file it again */
-function refile(it, d, store) {
+function refile(it, d, store, after) {
   var where = d.dest === 'personal' ? 'Personal' : d.dest === 'home' ? 'Home' + (d.type ? ' · ' + d.type : '') : d.business + (d.type ? ' · ' + d.type : '');
   S.recent = (S.recent || []).map(function(r){ return r.id === it.id ? Object.assign({}, r, { where: where, store: store || r.store }) : r; });
   render();
   var fail = function(e){ showErr(e); load(); };
   call('unsortItem', [it.id], function(){
-    var file = function(){ call('sortItem', [it.id, d], function(){ toast('<b>Updated</b> · ' + esc(store || it.store) + ' → ' + esc(where)); load(); }, fail); };
+    var file = function(){ call('sortItem', [it.id, d], function(){ toast('<b>Updated</b> · ' + esc(store || it.store) + ' → ' + esc(where)); load(); if (after) after(); }, fail); };
     if (store && store !== it.store) call('editItem', [it.id, { store: store }], file, fail); else file();
   }, fail);
 }
@@ -505,7 +513,7 @@ function openBiz(it, o) {
       + '<div><div style="font-size:11px;font-weight:600;letter-spacing:.06em">'+(o.refile?'CHANGE HOW IT\u2019S FILED':inc?'WHOSE INCOME?':'WHICH BUSINESS?')+'</div><div class="sub" style="font-size:13px;margin-top:6px">$'+Number(it.amount).toFixed(2)+' · '+esc(it.store)+'</div></div>'
       + (o.refile ? '<div><div class="lbl" style="margin-bottom:6px">Store</div><input type="text" id="nStore" value="'+esc(pick.store)+'"></div>' : '')
       + opts + mid
-      + '<button class="btn solid" id="nGo"'+(ready?'':' disabled')+'>Log it</button>'
+      + '<button class="btn solid" id="nGo"'+(ready?'':' disabled')+'>'+(o.refile?'Save':'Log it')+'</button>'
       + '<button class="link" id="nBack" style="align-self:flex-start">← Back</button>';
 
     Array.prototype.forEach.call(sheet.querySelectorAll('[data-b]'), function(b){ b.onclick = function(){
@@ -529,7 +537,7 @@ function openBiz(it, o) {
       } else if (pick.home) d = { dest: 'home', type: pick.type, remember: pick.remember, monthly: true };
       else d = { dest: 'business', business: pick.business, type: pick.type, note: pick.note || '', remember: pick.remember, monthly: pick.monthly };
       closeSheet();
-      if (o.refile) return refile(it, d, pick.store);
+      if (o.refile) return refile(it, d, pick.store, o.after);
       var c = document.querySelector('.card:last-child');
       fly(c, -1, function(){ commit(it, d, pick.home ? 'Home' : short(pick.business)); });
     };
