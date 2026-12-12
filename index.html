@@ -103,6 +103,8 @@
   .toast button{background:none;border:none;color:var(--bg);font-size:11px;font-weight:600;letter-spacing:.05em}
   .loading{margin:120px auto;color:var(--mute);font-size:13px}
   .err{color:#FF8A7A;font-size:12px}
+  .bg{display:inline-block;font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bg);background:#E8C468;border-radius:99px;padding:2px 7px;margin-left:8px;vertical-align:2px}
+  .edithint{font-size:11px;color:var(--dim);margin-top:6px}
 </style>
 </head>
 <body>
@@ -289,8 +291,9 @@ function cardHTML(it) {
     + '<div class="row lbl"><div>'+esc(it.when||'')+'</div><div>'+(inc?'Money in':it.kind==='Refund'?'Refund':'Expense')+'</div></div>'
     + '<div style="flex:1;display:flex;flex-direction:column;justify-content:center">'
     +   '<div class="amt">'+sign+'$'+a.d+'<small>.'+a.c+'</small></div>'
-    +   '<div class="store">'+esc(it.store)+'</div>'
-    +   '<div class="sub">'+esc([it.location, it.card].filter(Boolean).join(' · '))+'</div>'
+    +   '<div class="store">'+esc(it.store)+(it.guessed?'<span class="bg">Best guess</span>':'')+'</div>'
+    +   '<div class="sub">'+esc([it.guessed && it.bankSaid ? 'Bank said “'+it.bankSaid+'”' : it.location, it.card].filter(Boolean).join(' · '))+'</div>'
+    +   '<div class="edithint">Tap to edit</div>'
     +   guess
     + '</div>'
     + '<div class="hints lbl"><div style="color:var(--ink)">← '+(inc?'Business income':'A business')+'</div><div>Personal →</div></div>'
@@ -329,10 +332,10 @@ function bindFoot() {
 
 /* ── dragging ── */
 function drag(c, it) {
-  var x0 = 0, dx = 0, on = false, stampL = c.querySelector('.stamp.l'), stampR = c.querySelector('.stamp:not(.l)');
-  c.addEventListener('pointerdown', function(e){ on = true; x0 = e.clientX; dx = 0; c.style.transition = 'none'; c.setPointerCapture(e.pointerId); });
+  var x0 = 0, y0 = 0, dx = 0, moved = 0, on = false, stampL = c.querySelector('.stamp.l'), stampR = c.querySelector('.stamp:not(.l)');
+  c.addEventListener('pointerdown', function(e){ on = true; x0 = e.clientX; y0 = e.clientY; dx = 0; moved = 0; c.style.transition = 'none'; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', function(e){
-    if (!on) return; dx = e.clientX - x0;
+    if (!on) return; dx = e.clientX - x0; moved = Math.max(moved, Math.abs(dx), Math.abs(e.clientY - y0));
     c.style.transform = 'translateX('+dx+'px) rotate('+(dx/18)+'deg)';
     var p = Math.min(Math.abs(dx)/110, 1);
     stampL.style.opacity = dx < 0 ? p : 0; stampR.style.opacity = dx > 0 ? p : 0;
@@ -340,6 +343,7 @@ function drag(c, it) {
   });
   function end(){
     if (!on) return; on = false;
+    if (moved < 8) { snap(); return openEdit(it); }
     if (dx < -110) { openBiz(it); snap(); }
     else if (dx > 110) fly(c, 1, function(){ toPersonal(it); });
     else snap();
@@ -440,6 +444,34 @@ function openBiz(it) {
 }
 function val(id){ var e = document.getElementById(id); return e ? e.value.trim() : ''; }
 
+/* ── edit: tap a card to fix the store, amount, date or kind ── */
+function openEdit(it) {
+  var sheet = document.getElementById('sheet'), kind = it.kind || 'Expense';
+  var d = new Date(it.date), iso = isNaN(d) ? '' : d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+  function draw(){
+    sheet.innerHTML = '<div class="grab"></div><div class="top"><div style="font-size:11px;font-weight:600;letter-spacing:.06em">EDIT</div><button class="link" id="eX">Cancel</button></div>'
+      + (it.guessed ? '<div class="sub" style="font-size:12px;color:var(--mute)">Your bank didn\u2019t say the store. “'+esc(it.store)+'” is a best guess from the amount.</div>' : '')
+      + '<div><div class="lbl" style="margin-bottom:6px">Store</div><input type="text" id="eStore" value="'+esc(it._s)+'"></div>'
+      + '<div><div class="lbl" style="margin-bottom:6px">Amount</div><input inputmode="decimal" id="eAmt" value="'+esc(it._a)+'"></div>'
+      + '<div><div class="lbl" style="margin-bottom:6px">Date</div><input type="date" id="eDate" value="'+esc(it._d)+'" style="width:100%;background:#0F0F11;border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-size:15px;padding:12px 14px;color-scheme:dark"></div>'
+      + '<div class="seg" style="grid-template-columns:1fr 1fr 1fr">'+['Expense','Refund','Income'].map(function(k){ return '<button class="'+(kind===k?'on':'')+'" data-k="'+k+'">'+(k==='Expense'?'Money out':k==='Income'?'Money in':'Refund')+'</button>'; }).join('')+'</div>'
+      + '<button class="btn solid" id="eGo">Save</button>';
+    Array.prototype.forEach.call(sheet.querySelectorAll('[data-k]'), function(b){ b.onclick = function(){ keep(); kind = b.dataset.k; draw(); }; });
+    document.getElementById('eX').onclick = closeSheet;
+    document.getElementById('eGo').onclick = function(){
+      keep();
+      var c = { store: it._s, amount: it._a, date: it._d, kind: kind };
+      if (!c.store || !(parseFloat(String(c.amount).replace(/[$,\s]/g,'')) > 0)) return toast('Need a store and an amount');
+      closeSheet();
+      call('editItem', [it.id, c], function(){ toast('Saved'); load(); });
+    };
+  }
+  function keep(){ var a = document.getElementById('eStore'); if (!a) return; it._s = a.value.trim(); it._a = val('eAmt'); it._d = val('eDate'); }
+  it._s = it.store; it._a = Number(it.amount).toFixed(2); it._d = iso;
+  draw(); openSheet();
+  sheet.oninput = keep;   // keep typed values if the sheet redraws
+}
+
 /* ── add + catch-up sheets ── */
 function openAdd() {
   var kind = 'Expense', sheet = document.getElementById('sheet');
@@ -481,7 +513,7 @@ function openCatch() {
   openSheet();
 }
 
-function openSheet(){ document.getElementById('scrim').classList.add('on'); document.getElementById('sheet').classList.add('on'); }
+function openSheet(){ var sh = document.getElementById('sheet'); if (!sh.querySelector('#eStore')) sh.oninput = null; document.getElementById('scrim').classList.add('on'); document.getElementById('sheet').classList.add('on'); }
 function closeSheet(){ document.getElementById('scrim').classList.remove('on'); document.getElementById('sheet').classList.remove('on'); }
 document.getElementById('scrim').onclick = closeSheet;
 
@@ -514,6 +546,7 @@ function demo(fn, args) {
     openInvoices: [{ row: 5, client: 'Kartel Ai', invoice: '1061', project: 'Lidl treatment deck', amount: 500, business: 'Bushmill LLC' }],
     recent: [{ id: 'r1', store: 'Uber Trip', amount: 23.1, where: 'Bushmill LLC · Rideshare' }, { id: 'r2', store: 'Adobe', amount: 44.98, where: 'Bushmill LLC · Subscriptions' }],
     inbox: [
+      { id: 'g', date: new Date().toISOString(), store: 'Lemonade', bankSaid: 'credit card charge', guessed: true, location: '', amount: 22.20, kind: 'Expense', card: 'iPhone', sugBiz: 'Home', sugType: 'Renters Insurance', when: 'Sat Dec 12 · 10:02 AM' },
       { id: 'a', store: 'Bolt', location: 'Los Angeles, CA', amount: 4.69, kind: 'Expense', card: 'Bank of America · Wallet', sugBiz: 'Bushmill LLC', sugType: 'Rideshare', when: 'Sat Dec 12 · 3:27 PM' },
       { id: 'b', store: "Samy's Camera", location: 'Los Angeles, CA', amount: 612, kind: 'Expense', card: 'Bank of America · Wallet', sugBiz: 'Bushmill LLC', sugType: 'Gear & Hardware', askWhat: true, when: 'Sat Dec 12 · 1:02 PM' },
       { id: 'c', store: 'KARTEL AI', location: '', amount: 500, kind: 'Income', card: 'Bank of America · BofA', sugBiz: 'Bushmill LLC', sugType: '', when: 'Fri Dec 11 · 9:40 AM' }
