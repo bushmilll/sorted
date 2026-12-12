@@ -143,7 +143,7 @@ function post(body, ok, fail) {
   fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
     .then(function(r){ return r.json(); }).then(ok).catch(function(){ fail(new Error('No connection. Try again.')); });
 }
-function forget(){ KEY = null; HC = {}; try { localStorage.removeItem('sorted_token'); localStorage.removeItem('sorted_hist'); } catch (e) {} }
+function forget(){ KEY = null; HC = {}; try { localStorage.removeItem('sorted_token'); localStorage.removeItem('sorted_hist'); localStorage.removeItem('sorted_state'); } catch (e) {} }
 
 /* ── lock screen: set or enter your passcode once per phone ── */
 function lockScreen(msg) {
@@ -179,10 +179,22 @@ function lockScreen(msg) {
     };
   }, function(e){ app.innerHTML = '<div class="loading">' + esc(e.message) + '</div>'; });
 }
-function load() {
+var SKEY = 'sorted_state';
+function applyState(s, fromCache) {
+  var same = S && JSON.stringify(s) === JSON.stringify(S);
+  S = s;
+  if (!fromCache) { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch (e) {} }
+  if (same && !location.hash) return false;
+  if (document.getElementById('sheet').classList.contains('on') || window.dragging) { window.renderLater = true; return false; }
+  return true;
+}
+function load(force) {
   if (!KEY && !DEMO) return lockScreen();
-  call('getState', [], function(s){
-    S = s;
+  if (!S && !DEMO) {   // show the last known state instantly, then refresh it
+    try { var c = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (c && c.inbox) { S = c; render(); } } catch (e) {}
+  }
+  call('getState', force ? [true] : [], function(s){
+    if (!applyState(s)) return;
     var m = location.hash.match(/tx=([^&]+)/);
     if (m && S.inbox) {
       var id = decodeURIComponent(m[1]), i = S.inbox.findIndex(function(x){ return x.id === id; });
@@ -376,7 +388,7 @@ function bindFoot() {
 /* ── dragging ── */
 function drag(c, it) {
   var x0 = 0, y0 = 0, dx = 0, moved = 0, on = false, stampL = c.querySelector('.stamp.l'), stampR = c.querySelector('.stamp:not(.l)');
-  c.addEventListener('pointerdown', function(e){ on = true; x0 = e.clientX; y0 = e.clientY; dx = 0; moved = 0; c.style.transition = 'none'; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointerdown', function(e){ window.dragging = true; on = true; x0 = e.clientX; y0 = e.clientY; dx = 0; moved = 0; c.style.transition = 'none'; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', function(e){
     if (!on) return; dx = e.clientX - x0; moved = Math.max(moved, Math.abs(dx), Math.abs(e.clientY - y0));
     c.style.transform = 'translateX('+dx+'px) rotate('+(dx/18)+'deg)';
@@ -385,6 +397,7 @@ function drag(c, it) {
     c.style.borderColor = dx < -40 ? 'var(--ink)' : dx > 40 ? 'var(--pers)' : 'var(--line)';
   });
   function end(){
+    window.dragging = false;
     if (!on) return; on = false;
     if (moved < 8) { snap(); return openEdit(it); }
     if (dx < -110) { openBiz(it); snap(); }
@@ -593,7 +606,27 @@ function openCatch() {
 }
 
 function openSheet(){ var sh = document.getElementById('sheet'); if (!sh.querySelector('#eStore')) sh.oninput = null; document.getElementById('scrim').classList.add('on'); document.getElementById('sheet').classList.add('on'); }
-function closeSheet(){ document.getElementById('scrim').classList.remove('on'); document.getElementById('sheet').classList.remove('on'); }
+function closeSheet(){
+  var sh = document.getElementById('sheet');
+  document.getElementById('scrim').classList.remove('on'); sh.classList.remove('on'); sh.style.transform = ''; sh.style.transition = '';
+  if (window.renderLater) { window.renderLater = false; setTimeout(function(){ if (S) render(); }, 300); }
+}
+/* swipe a sheet down to close it */
+(function(){
+  var sh = document.getElementById('sheet'), y0 = null, dy = 0;
+  sh.addEventListener('touchstart', function(e){ y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', function(e){
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || sh.scrollTop > 0) { if (dy < 0) y0 = null; sh.style.transform = ''; return; }
+    sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)';
+  }, { passive: true });
+  sh.addEventListener('touchend', function(){
+    if (y0 === null) return; y0 = null;
+    if (dy > 90) { sh.style.transition = ''; closeSheet(); }
+    else { sh.style.transition = 'transform .2s'; sh.style.transform = ''; setTimeout(function(){ sh.style.transition = ''; }, 220); }
+  });
+})();
 document.getElementById('scrim').onclick = closeSheet;
 
 var tT;
@@ -624,7 +657,7 @@ function showErr(e){ toast('<span class="err" style="color:#B3261E">'+esc(e && e
     app.style.transition = 'transform .2s'; 
     if (dy > 120) {
       spinning = true; ind.textContent = 'Refreshing…'; ind.style.opacity = 1; app.style.transform = 'translateY(36px)';
-      call('getState', [], function(st){ S = st; render(); done(); prefetching = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
+      call('getState', [true], function(st){ S = st; try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch (e) {} render(); done(); prefetching = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
     } else done();
     function done(){ spinning = false; app.style.transform = ''; ind.style.opacity = 0; setTimeout(function(){ app.style.transition = ''; }, 220); }
   });
