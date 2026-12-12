@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sorted</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorted">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B0B0C">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0B0C; --card:#17171A; --line:#2C2C30; --line2:#232326; --ink:#EDEDEA; --mute:#9A9A96; --dim:#6E6E6A;
+    --bush:#2EC4B0; --pm:#4D7CFF; --home:#C9C9C5; --pers:#8E8E8A;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;overscroll-behavior:none}
+  button{font-family:inherit;color:inherit;cursor:pointer}
+  .app{max-width:440px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 22px) 20px calc(env(safe-area-inset-bottom) + 18px)}
+  .lbl{font-size:10px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+  .top{display:flex;justify-content:space-between;align-items:baseline}
+  .top .brand{font-size:11px;font-weight:600;letter-spacing:.08em}
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin-top:16px;background:var(--line2);border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+  .stats>div{background:var(--bg);padding:9px 11px}
+  .stats .v{font-size:13px;font-weight:500;margin-top:3px}
+  .note{margin-top:7px}
+  .stage{position:relative;height:400px;margin-top:22px}
+  .card{position:absolute;inset:0 0 auto 0;height:380px;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:20px 22px 18px;display:flex;flex-direction:column;touch-action:none;user-select:none;will-change:transform}
+  .card.back1{transform:translateY(12px) scale(.96);opacity:.7}
+  .card.back2{transform:translateY(24px) scale(.92);opacity:.4}
+  .card .row{display:flex;justify-content:space-between}
+  .amt{font-weight:300;font-size:84px;line-height:.95;letter-spacing:-.045em}
+  .amt small{font-size:44px;color:var(--mute);letter-spacing:-.03em}
+  .store{font-size:16px;font-weight:600;margin-top:16px}
+  .sub{font-size:12px;color:var(--mute);margin-top:5px}
+  .guess{display:inline-flex;align-items:center;gap:7px;margin-top:14px;font-size:12px;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:5px 10px;align-self:flex-start}
+  .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+  .hints{display:flex;justify-content:space-between;border-top:1px dashed var(--line);padding-top:13px;margin-top:auto}
+  .stamp{position:absolute;top:56px;right:20px;transform:rotate(9deg);border:2px solid var(--ink);border-radius:8px;padding:5px 10px;font-size:14px;font-weight:600;letter-spacing:.06em;opacity:0;pointer-events:none}
+  .stamp.l{right:auto;left:20px;transform:rotate(-9deg)}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{height:56px;border-radius:16px;font-size:14px;font-weight:600;border:1px solid var(--line);background:transparent}
+  .btn.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .btn:disabled{opacity:.35}
+  .foot{display:flex;justify-content:space-between;margin-top:auto;padding-top:14px}
+  .link{background:none;border:none;font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);padding:12px 0}
+  .link.on{color:var(--ink)}
+  .empty{margin-top:70px}
+  .empty h1{font-size:52px;font-weight:500;letter-spacing:-.035em;margin:0;line-height:1}
+  .prow{padding:14px 0;border-bottom:1px solid var(--line2)}
+  .prow .big{font-weight:300;font-size:28px;letter-spacing:-.04em}
+  .recent{margin-top:26px}
+  .ritem{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2);font-size:13px}
+  .ritem .grow{flex:1;min-width:0}
+  .ritem .grow div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fix{background:none;border:1px solid var(--line);border-radius:99px;font-size:11px;padding:6px 10px;color:var(--mute)}
+  /* sheet */
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .2s}
+  .scrim.on{opacity:1;pointer-events:auto}
+  .sheet{position:fixed;left:0;right:0;bottom:0;max-width:440px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--card);border-top:1px solid var(--line);border-radius:28px 28px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom) + 24px);transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:14px}
+  .sheet.on{transform:none}
+  .sheet>*{flex-shrink:0}
+  .grab{width:40px;height:4px;border-radius:4px;background:#3A3A3F;align-self:center}
+  .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:0 16px;border-radius:16px;border:1px solid var(--line);background:#0F0F11;text-align:left;font-size:16px;font-weight:600}
+  .opt .t{flex:1}
+  .opt small{font-size:10px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+  .opt.sm{min-height:48px;font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:9px 13px;font-size:13px;font-weight:500}
+  .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  input[type=text],input[type=number],input[inputmode]{width:100%;background:#0F0F11;border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-size:15px;padding:13px 14px;outline:none}
+  input:focus{border-color:var(--mute)}
+  .check{display:flex;align-items:center;gap:12px;font-size:13px;color:#C9C9C5}
+  .check input{width:20px;height:20px;margin:0;accent-color:var(--ink)}
+  .inv{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#0F0F11;text-align:left;width:100%}
+  .inv .grow{flex:1;min-width:0;font-size:13px}
+  .inv .grow div:last-child{color:var(--mute);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .inv.on{border-color:var(--ink)}
+  .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .seg button{height:44px;border:none;background:transparent;color:var(--mute);font-size:13px;font-weight:600}
+  .seg button.on{background:var(--ink);color:var(--bg)}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translate(-50%,250%);opacity:0;transition:transform .25s,opacity .25s;width:calc(100% - 40px);max-width:400px;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:13px;z-index:20}
+  .toast.on{transform:translate(-50%,0);opacity:1}
+  .toast button{background:none;border:none;color:var(--bg);font-size:11px;font-weight:600;letter-spacing:.05em}
+  .loading{margin:120px auto;color:var(--mute);font-size:13px}
+  .err{color:#FF8A7A;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app" id="app"><div class="loading">Loading…</div></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// Your Sorted backend (Google Apps Script). This address holds no data on its own:
+// nothing loads until this phone has been trusted with your passcode.
+var API = 'https://script.google.com/macros/s/AKfycbxYwgh0jy52MdA0VLcvuDSDbKLvqngI_v3m2YynGmHvKsXO0eSut9-LjKi9aDXMtbXC2w/exec';
+var KEY = null; try { KEY = localStorage.getItem('sorted_token'); } catch (e) {}
+var S = null;          // state from server
+var busy = false;
+var COLORS = { 'Bushmill LLC': '#2EC4B0', 'Picture Magic LLC': '#4D7CFF', Home: '#C9C9C5', Personal: '#8E8E8A' };
+var DEMO = /[?&]demo/.test(location.search);
+
+/* ── server bridge (demo data when previewed outside Google) ── */
+function call(fn, args, ok, fail) {
+  if (DEMO) { setTimeout(function(){ ok(demo(fn, args)); }, 120); return; }
+  post({ action: 'call', fn: fn, args: args || [], token: KEY }, function(res){
+    if (res.ok) return ok(res.result);
+    if (res.error === 'locked') { forget(); return lockScreen(); }
+    (fail || showErr)(new Error(res.error));
+  }, function(e){ (fail || showErr)(e); });
+}
+function post(body, ok, fail) {
+  fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json(); }).then(ok).catch(function(){ fail(new Error('No connection. Try again.')); });
+}
+function forget(){ KEY = null; try { localStorage.removeItem('sorted_token'); } catch (e) {} }
+
+/* ── lock screen: set or enter your passcode once per phone ── */
+function lockScreen(msg) {
+  var app = document.getElementById('app');
+  app.innerHTML = '<div class="loading">…</div>';
+  post({ action: 'status' }, function(st){
+    var setup = !st.hasPin, closed = setup && !st.setupOpen;
+    var title = st.locked ? 'Locked' : setup ? (closed ? 'Not set up' : 'Set a passcode') : 'Enter passcode';
+    var sub = st.locked ? 'Too many wrong tries. Reset it from your Google account to unlock.'
+      : closed ? 'Run “resetPasscode” in your Sorted Apps Script, then open this again within 15 minutes.'
+      : setup ? 'Pick 6 digits. You\u2019ll only enter it once on this phone.' : 'Only needed once on this phone.';
+    app.innerHTML = '<div class="top"><div class="brand">SORTED</div></div>'
+      + '<div style="display:flex;flex-direction:column;gap:14px;margin-top:22vh">'
+      + '<div style="font-size:32px;font-weight:500;letter-spacing:-.02em">' + title + '</div>'
+      + '<div class="sub" style="font-size:13px;color:var(--mute)">' + sub + '</div>'
+      + (st.locked || closed ? '' :
+        '<input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••" style="font-size:24px;letter-spacing:.4em;text-align:center">'
+        + (setup ? '<input type="password" id="pin2" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Again" style="font-size:24px;letter-spacing:.4em;text-align:center">' : '')
+        + '<button class="btn solid" id="pinGo">' + (setup ? 'Set passcode' : 'Unlock') + '</button>')
+      + '<div class="sub" id="pinMsg" style="font-size:13px;color:#E5484D;min-height:18px">' + (msg || '') + '</div></div>';
+    var go = document.getElementById('pinGo'); if (!go) return;
+    document.getElementById('pin').focus();
+    go.onclick = function(){
+      var a = document.getElementById('pin').value, b = setup ? document.getElementById('pin2').value : a;
+      if (!/^\d{6}$/.test(a)) return lockScreen('Use 6 digits.');
+      if (a !== b) return lockScreen('Those didn\u2019t match.');
+      go.disabled = true;
+      post({ action: 'pair', pin: a }, function(r){
+        if (!r.ok) return lockScreen(r.error === 'locked' ? '' : r.error);
+        KEY = r.token; try { localStorage.setItem('sorted_token', KEY); } catch (e) {}
+        load();
+      }, function(e){ lockScreen(e.message); });
+    };
+  }, function(e){ app.innerHTML = '<div class="loading">' + esc(e.message) + '</div>'; });
+}
+function load() {
+  if (!KEY && !DEMO) return lockScreen();
+  call('getState', [], function(s){
+    S = s;
+    var m = location.hash.match(/tx=([^&]+)/);
+    if (m && S.inbox) {
+      var id = decodeURIComponent(m[1]), i = S.inbox.findIndex(function(x){ return x.id === id; });
+      if (i > 0) S.inbox.unshift(S.inbox.splice(i, 1)[0]);
+      history.replaceState(null, '', location.pathname);
+    }
+    render();
+  });
+}
+window.addEventListener('hashchange', function(){ if (KEY) load(); });
+
+/* ── helpers ── */
+function el(h){ var d=document.createElement('div'); d.innerHTML=h.trim(); return d.firstChild; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function fmt(n){ return '$' + Number(n||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0}); }
+function split(n){ var s = Number(n).toFixed(2).split('.'); return { d: Number(s[0]).toLocaleString('en-US'), c: s[1] }; }
+function short(b){ return String(b||'').replace(/\s+LLC$/,''); }
+function dot(b){ return '<span class="dot" style="background:'+(COLORS[b]||'#8E8E8A')+'"></span>'; }
+
+/* ── main render ── */
+function render() {
+  var app = document.getElementById('app');
+  var bz = S.businesses;
+  var st = bz.map(function(b){ return '<div><div class="lbl" style="color:'+COLORS[b]+'">'+esc(short(b))+'</div><div class="v">'+fmt(S.stats[b].spend)+'</div></div>'; }).join('')
+    + '<div><div class="lbl">Personal</div><div class="v">'+fmt(S.personal)+'</div></div>';
+  var head = '<div class="top"><div class="brand">SORTED</div><div class="lbl">'+S.inbox.length+' to sort</div></div>'
+    + '<div class="stats">'+st+'</div><div class="lbl note" style="color:var(--dim)">Spent in '+S.year+'</div>';
+
+  if (!S.inbox.length) {
+    app.innerHTML = head + emptyHTML() + footHTML(false);
+  } else {
+    app.innerHTML = head + '<div class="stage" id="stage"></div>'
+      + '<div class="btns"><button class="btn solid" id="bBiz">A business</button><button class="btn" id="bPers">Personal</button></div>'
+      + footHTML(true);
+    var stage = document.getElementById('stage');
+    S.inbox.slice(0,3).reverse().forEach(function(it, i, arr){
+      var depth = arr.length - 1 - i;
+      var c = el(cardHTML(it));
+      if (depth) c.classList.add('back' + depth);
+      stage.appendChild(c);
+      if (!depth) drag(c, it);
+    });
+    document.getElementById('bBiz').onclick = function(){ openBiz(S.inbox[0]); };
+    document.getElementById('bPers').onclick = function(){ fly(document.querySelector('.card:last-child'), 1, function(){ toPersonal(S.inbox[0]); }); };
+  }
+  bindFoot();
+}
+
+function cardHTML(it) {
+  var a = split(it.amount), inc = it.kind === 'Income';
+  var sign = inc ? '+' : (it.kind === 'Refund' ? '−' : '');
+  var guess = it.sugBiz ? '<div class="guess">'+dot(it.sugBiz)+esc(short(it.sugBiz))+(it.sugType ? ' · '+esc(it.sugType) : '')+'</div>' : '';
+  return '<div class="card">'
+    + '<div class="row lbl"><div>'+esc(it.when||'')+'</div><div>'+(inc?'Money in':it.kind==='Refund'?'Refund':'Expense')+'</div></div>'
+    + '<div style="flex:1;display:flex;flex-direction:column;justify-content:center">'
+    +   '<div class="amt">'+sign+'$'+a.d+'<small>.'+a.c+'</small></div>'
+    +   '<div class="store">'+esc(it.store)+'</div>'
+    +   '<div class="sub">'+esc([it.location, it.card].filter(Boolean).join(' · '))+'</div>'
+    +   guess
+    + '</div>'
+    + '<div class="hints lbl"><div style="color:var(--ink)">← '+(inc?'Business income':'A business')+'</div><div>Personal →</div></div>'
+    + '<div class="stamp l" style="border-color:var(--ink);color:var(--ink)">BUSINESS</div>'
+    + '<div class="stamp" style="border-color:var(--pers);color:var(--pers)">PERSONAL</div>'
+    + '</div>';
+}
+
+function emptyHTML() {
+  var rows = S.businesses.map(function(b){
+    var s = S.stats[b];
+    return '<div class="prow"><div class="top"><div class="lbl" style="display:flex;align-items:center;gap:8px;color:var(--ink)">'+dot(b)+esc(short(b))+' · profit</div><div class="big">'+fmt(s.income - s.spend)+'</div></div>'
+      + '<div class="sub">'+fmt(s.income)+' in · '+fmt(s.spend)+' out</div></div>';
+  }).join('');
+  rows += '<div class="prow" style="border:none"><div class="top"><div class="lbl" style="display:flex;align-items:center;gap:8px">'+dot('Home')+'Home costs</div><div style="font-size:14px;color:var(--mute)">'+fmt(S.home)+'</div></div></div>';
+  var rec = S.recent.length ? '<div class="recent"><div class="lbl">Filed recently</div>' + S.recent.map(function(r){
+      return '<div class="ritem">'+dot(r.where.split(' · ')[0].replace('Personal','Personal'))+'<div class="grow"><div>'+esc(r.store)+' · $'+Number(r.amount).toFixed(2)+'</div><div class="sub" style="margin-top:2px">'+esc(r.where)+'</div></div><button class="fix" data-id="'+esc(r.id)+'">Fix</button></div>';
+    }).join('') + '</div>' : '';
+  return '<div class="empty"><h1>All sorted.</h1><div class="sub" style="font-size:13px;margin-top:10px">Nothing waiting.</div></div>'
+    + '<div style="margin-top:36px;border-top:1px solid var(--line2)">'+rows+'</div>' + rec;
+}
+
+function footHTML(hasUndo) {
+  return '<div class="foot"><button class="link" id="fUndo"'+(window.lastId?'':' style="visibility:hidden"')+'>↺ Undo</button>'
+    + '<button class="link" id="fCatch">Catch up</button>'
+    + '<button class="link on" id="fAdd">+ Add</button></div>';
+}
+function bindFoot() {
+  var u = document.getElementById('fUndo'); if (u) u.onclick = undo;
+  document.getElementById('fAdd').onclick = openAdd;
+  document.getElementById('fCatch').onclick = openCatch;
+  Array.prototype.forEach.call(document.querySelectorAll('.fix'), function(b){
+    b.onclick = function(){ call('unsortItem', [b.dataset.id], function(){ toast('Back in the pile'); load(); }); };
+  });
+}
+
+/* ── dragging ── */
+function drag(c, it) {
+  var x0 = 0, dx = 0, on = false, stampL = c.querySelector('.stamp.l'), stampR = c.querySelector('.stamp:not(.l)');
+  c.addEventListener('pointerdown', function(e){ on = true; x0 = e.clientX; dx = 0; c.style.transition = 'none'; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', function(e){
+    if (!on) return; dx = e.clientX - x0;
+    c.style.transform = 'translateX('+dx+'px) rotate('+(dx/18)+'deg)';
+    var p = Math.min(Math.abs(dx)/110, 1);
+    stampL.style.opacity = dx < 0 ? p : 0; stampR.style.opacity = dx > 0 ? p : 0;
+    c.style.borderColor = dx < -40 ? 'var(--ink)' : dx > 40 ? 'var(--pers)' : 'var(--line)';
+  });
+  function end(){
+    if (!on) return; on = false;
+    if (dx < -110) { openBiz(it); snap(); }
+    else if (dx > 110) fly(c, 1, function(){ toPersonal(it); });
+    else snap();
+  }
+  function snap(){ c.style.transition = 'transform .25s'; c.style.transform = ''; stampL.style.opacity = stampR.style.opacity = 0; c.style.borderColor = ''; }
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+}
+function fly(c, dir, then) {
+  if (!c) return then();
+  c.style.transition = 'transform .25s ease-in, opacity .25s'; c.style.transform = 'translateX('+(dir*520)+'px) rotate('+(dir*24)+'deg)'; c.style.opacity = 0;
+  setTimeout(then, 200);
+}
+
+/* ── actions ── */
+function toPersonal(it){ commit(it, { dest: 'personal' }, 'Personal'); }
+
+function commit(it, d, label) {
+  if (busy) return; busy = true;
+  S.inbox = S.inbox.filter(function(x){ return x.id !== it.id; });
+  render();
+  call('sortItem', [it.id, d], function(){
+    busy = false; window.lastId = it.id;
+    toast('<b>'+esc(label)+'</b> · '+esc(it.store)+' $'+Number(it.amount).toFixed(2), true, COLORS[label] || COLORS[label+' LLC'] || '#8E8E8A');
+    load();
+  }, function(e){ busy = false; showErr(e); load(); });
+}
+
+function undo() {
+  if (!window.lastId) return;
+  var id = window.lastId; window.lastId = null; hideToast();
+  call('unsortItem', [id], function(){ load(); });
+}
+
+/* ── business sheet ── */
+function openBiz(it) {
+  var inc = it.kind === 'Income';
+  var pick = { business: it.sugBiz && it.sugBiz !== 'Personal' ? it.sugBiz : S.defaultBusiness, type: it.sugType || '', invoiceRow: null, remember: false, monthly: !!it.monthly };
+  if (pick.business === 'Home') pick.home = true;
+  var sheet = document.getElementById('sheet');
+
+  function draw() {
+    var types = pick.home ? S.homeTypes : S.types;
+    var opts = S.businesses.map(function(b){
+      var on = !pick.home && pick.business === b;
+      return '<button class="opt" data-b="'+esc(b)+'" style="'+(on?'border:1.5px solid '+COLORS[b]+';background:#111418':'')+'">'+dot(b)+'<span class="t">'+esc(b)+'</span>'+(on && it.sugBiz===b?'<small>Usual</small>':'')+'</button>';
+    }).join('');
+    if (!inc) opts += '<button class="opt sm" data-b="Home" style="'+(pick.home?'border:1.5px solid var(--home)':'')+'">'+dot('Home')+'<span class="t">Home (rent, utilities)</span></button>';
+
+    var mid = '';
+    if (inc) {
+      var inv = S.openInvoices.slice().sort(function(a,b){ return (Math.abs(a.amount-it.amount)>0.005) - (Math.abs(b.amount-it.amount)>0.005); });
+      mid = '<div class="lbl">Which invoice?</div>' + inv.map(function(v){
+        var match = Math.abs(v.amount - it.amount) < 0.005;
+        return '<button class="inv'+(pick.invoiceRow===v.row?' on':'')+'" data-row="'+v.row+'"><div class="grow"><div><b>'+esc(v.client)+'</b> · #'+esc(v.invoice)+' · $'+Number(v.amount).toLocaleString()+'</div><div>'+esc(v.project||'')+'</div></div>'+(match?'<span class="lbl" style="color:var(--bush)">Match</span>':'')+'</button>';
+      }).join('')
+      + '<button class="inv'+(pick.invoiceRow===0?' on':'')+'" data-row="0"><div class="grow"><div><b>New income</b></div><div>Not on an invoice yet</div></div></button>'
+      + (pick.invoiceRow===0 ? '<input type="text" id="nClient" placeholder="Client" value="'+esc(it.store)+'"><input type="text" id="nService" placeholder="Service (e.g. Videography/Editing)">' : '');
+    } else {
+      var askWho = pick.type === 'Meals', askWhat = it.askWhat;
+      mid = '<div class="lbl">Type</div><div class="chips">' + types.map(function(t){
+          return '<button class="chip'+(pick.type===t?' on':'')+'" data-t="'+esc(t)+'">'+esc(t)+'</button>'; }).join('') + '</div>'
+        + '<input type="text" id="nNote" placeholder="'+(askWho?'Who with / what for?':askWhat?'What was it? (your CPA will ask)':'Note (optional)')+'" value="'+esc(pick.note||'')+'">'
+        + '<label class="check"><span style="flex:1">Monthly bill (keep its charges together)</span><input type="checkbox" id="nMon"'+(pick.monthly?' checked':'')+'></label>'
+        + '<label class="check"><span style="flex:1">Always file '+esc(it.store)+' like this</span><input type="checkbox" id="nRem"'+(pick.remember?' checked':'')+'></label>';
+    }
+    var ready = inc ? pick.invoiceRow !== null : !!pick.type;
+    sheet.innerHTML = '<div class="grab"></div>'
+      + '<div><div style="font-size:11px;font-weight:600;letter-spacing:.06em">'+(inc?'WHOSE INCOME?':'WHICH BUSINESS?')+'</div><div class="sub" style="font-size:13px;margin-top:6px">$'+Number(it.amount).toFixed(2)+' · '+esc(it.store)+'</div></div>'
+      + opts + mid
+      + '<button class="btn solid" id="nGo"'+(ready?'':' disabled')+'>Log it</button>'
+      + '<button class="link" id="nBack" style="align-self:flex-start">← Back</button>';
+
+    Array.prototype.forEach.call(sheet.querySelectorAll('[data-b]'), function(b){ b.onclick = function(){
+      keepNote(); var v = b.dataset.b;
+      if (v === 'Home') { pick.home = true; if (S.homeTypes.indexOf(pick.type) < 0) pick.type = ''; }
+      else { if (pick.home && S.types.indexOf(pick.type) < 0) pick.type = ''; pick.home = false; pick.business = v; }
+      draw(); }; });
+    Array.prototype.forEach.call(sheet.querySelectorAll('[data-t]'), function(b){ b.onclick = function(){ keepNote(); pick.type = b.dataset.t; draw(); }; });
+    Array.prototype.forEach.call(sheet.querySelectorAll('[data-row]'), function(b){ b.onclick = function(){ pick.invoiceRow = Number(b.dataset.row); draw(); }; });
+    var rem = document.getElementById('nRem'); if (rem) rem.onchange = function(){ pick.remember = rem.checked; };
+    var mon = document.getElementById('nMon'); if (mon) mon.onchange = function(){ pick.monthly = mon.checked; };
+    document.getElementById('nBack').onclick = closeSheet;
+    document.getElementById('nGo').onclick = function(){
+      keepNote();
+      var d;
+      if (inc) {
+        d = { dest: 'business', business: pick.business, invoiceRow: pick.invoiceRow || null };
+        if (!pick.invoiceRow) { d.client = val('nClient'); d.service = val('nService'); }
+      } else if (pick.home) d = { dest: 'home', type: pick.type, remember: pick.remember, monthly: true };
+      else d = { dest: 'business', business: pick.business, type: pick.type, note: pick.note || '', remember: pick.remember, monthly: pick.monthly };
+      closeSheet();
+      var c = document.querySelector('.card:last-child');
+      fly(c, -1, function(){ commit(it, d, pick.home ? 'Home' : short(pick.business)); });
+    };
+  }
+  function keepNote(){ var n = document.getElementById('nNote'); if (n) pick.note = n.value; }
+  draw(); openSheet();
+}
+function val(id){ var e = document.getElementById(id); return e ? e.value.trim() : ''; }
+
+/* ── add + catch-up sheets ── */
+function openAdd() {
+  var kind = 'Expense', sheet = document.getElementById('sheet');
+  function draw(){
+    sheet.innerHTML = '<div class="grab"></div><div class="top"><div style="font-size:11px;font-weight:600;letter-spacing:.06em">ADD ONE</div><button class="link" id="aX">Cancel</button></div>'
+      + '<div class="seg"><button class="'+(kind==='Expense'?'on':'')+'" data-k="Expense">Money out</button><button class="'+(kind==='Income'?'on':'')+'" data-k="Income">Money in</button></div>'
+      + '<div><div class="lbl" style="margin-bottom:6px">Amount</div><input inputmode="decimal" id="aAmt" placeholder="$0.00" style="font-size:40px;font-weight:300;letter-spacing:-.04em;border:none;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:0 0 6px"></div>'
+      + '<div><div class="lbl" style="margin-bottom:6px">What / who</div><input type="text" id="aWho" placeholder="e.g. Parking — Arts District shoot"></div>'
+      + '<div class="sub">Goes into your pile — swipe it like any other.</div>'
+      + '<button class="btn solid" id="aGo">Add to pile</button>';
+    Array.prototype.forEach.call(sheet.querySelectorAll('[data-k]'), function(b){ b.onclick = function(){ kind = b.dataset.k; draw(); }; });
+    document.getElementById('aX').onclick = closeSheet;
+    document.getElementById('aGo').onclick = function(){
+      var amt = val('aAmt'), who = val('aWho');
+      if (!amt || !who) return toast('Need an amount and a name');
+      closeSheet(); call('addManual', [who, amt, kind], function(){ load(); });
+    };
+  }
+  draw(); openSheet();
+}
+
+function openCatch() {
+  var sheet = document.getElementById('sheet');
+  sheet.innerHTML = '<div class="grab"></div><div class="top"><div style="font-size:11px;font-weight:600;letter-spacing:.06em">MONTHLY CATCH-UP</div><button class="link" id="cX">Close</button></div>'
+    + '<div class="sub" style="font-size:13px;line-height:1.5">In Bank of America, open each account → Download transactions → CSV / Microsoft Excel format. Pick that file here. Anything the buzzes missed gets added; anything already logged is skipped.</div>'
+    + '<label class="btn solid" style="display:flex;align-items:center;justify-content:center">Choose file<input type="file" id="cFile" accept=".csv,text/csv" style="display:none"></label>'
+    + '<div id="cOut" class="sub"></div>';
+  document.getElementById('cX').onclick = closeSheet;
+  document.getElementById('cFile').onchange = function(e){
+    var f = e.target.files[0]; if (!f) return;
+    var out = document.getElementById('cOut'); out.textContent = 'Reading…';
+    var r = new FileReader();
+    r.onload = function(){ call('importCsv', [r.result], function(res){
+      out.innerHTML = '<b style="color:var(--ink)">'+res.added+' added</b> ('+res.filed+' filed themselves) · '+res.dup+' already logged';
+      load();
+    }, function(err){ out.innerHTML = '<span class="err">'+esc(err.message||err)+'</span>'; }); };
+    r.readAsText(f);
+  };
+  openSheet();
+}
+
+function openSheet(){ document.getElementById('scrim').classList.add('on'); document.getElementById('sheet').classList.add('on'); }
+function closeSheet(){ document.getElementById('scrim').classList.remove('on'); document.getElementById('sheet').classList.remove('on'); }
+document.getElementById('scrim').onclick = closeSheet;
+
+var tT;
+function toast(html, withUndo, color) {
+  var t = document.getElementById('toast');
+  t.innerHTML = '<span class="dot" style="background:'+(color||'var(--ink)')+'"></span><div style="flex:1">'+html+'</div>' + (withUndo ? '<button id="tU">UNDO</button>' : '');
+  if (withUndo) document.getElementById('tU').onclick = undo;
+  t.classList.add('on'); clearTimeout(tT); tT = setTimeout(hideToast, 4500);
+}
+function hideToast(){ document.getElementById('toast').classList.remove('on'); }
+function showErr(e){ toast('<span class="err" style="color:#B3261E">'+esc(e && e.message || e)+'</span>'); }
+
+/* refresh when you come back to the app */
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && S) load(); });
+
+/* ── demo data (only when opened outside Google, for previews) ── */
+function demo(fn, args) {
+  if (fn !== 'getState') return true;
+  if (window.__demo) return window.__demo;
+  return window.__demo = {
+    year: 2027, businesses: ['Bushmill LLC','Picture Magic LLC'], defaultBusiness: 'Bushmill LLC',
+    types: ['Gear & Hardware','Rentals','Film & Lab','Software','Subscriptions','Travel','Rideshare','Meals','Services','Office','Phone & Internet','Insurance','Fees & Taxes','Other'],
+    homeTypes: ['Rent','Electric','Internet','Renters Insurance','Gas','Water'],
+    stats: { 'Bushmill LLC': { spend: 6980, income: 31400 }, 'Picture Magic LLC': { spend: 1432, income: 10500 } }, personal: 3207, home: 2894,
+    openInvoices: [{ row: 5, client: 'Kartel Ai', invoice: '1061', project: 'Lidl treatment deck', amount: 500, business: 'Bushmill LLC' }],
+    recent: [{ id: 'r1', store: 'Uber Trip', amount: 23.1, where: 'Bushmill LLC · Rideshare' }, { id: 'r2', store: 'Adobe', amount: 44.98, where: 'Bushmill LLC · Subscriptions' }],
+    inbox: [
+      { id: 'a', store: 'Bolt', location: 'Los Angeles, CA', amount: 4.69, kind: 'Expense', card: 'Bank of America · Wallet', sugBiz: 'Bushmill LLC', sugType: 'Rideshare', when: 'Sat Dec 12 · 3:27 PM' },
+      { id: 'b', store: "Samy's Camera", location: 'Los Angeles, CA', amount: 612, kind: 'Expense', card: 'Bank of America · Wallet', sugBiz: 'Bushmill LLC', sugType: 'Gear & Hardware', askWhat: true, when: 'Sat Dec 12 · 1:02 PM' },
+      { id: 'c', store: 'KARTEL AI', location: '', amount: 500, kind: 'Income', card: 'Bank of America · BofA', sugBiz: 'Bushmill LLC', sugType: '', when: 'Fri Dec 11 · 9:40 AM' }
+    ]
+  };
+}
+
+load();
+</script>
+</body>
+</html>
