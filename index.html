@@ -55,6 +55,20 @@
   .prow{padding:14px 0;border-bottom:1px solid var(--line2)}
   .prow .big{font-weight:300;font-size:28px;letter-spacing:-.04em}
   .recent{margin-top:26px}
+  .stats>div.tile{cursor:pointer;-webkit-user-select:none;user-select:none}
+  .stats>div.tile:active{background:#141416}
+  .hist{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:40;transform:translateX(100%);transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+  .hist.on{transform:none}
+  .hist .app{min-height:auto}
+  .hbig{font-weight:300;font-size:44px;letter-spacing:-.04em;margin-top:18px;line-height:1}
+  .hsum{display:flex;gap:18px;margin-top:10px;font-size:13px;color:var(--mute)}
+  .hsum b{color:var(--ink);font-weight:500}
+  .hmon{display:flex;justify-content:space-between;align-items:baseline;margin-top:26px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .hrow{display:flex;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line2);font-size:14px}
+  .hrow .grow{flex:1;min-width:0}
+  .hrow .grow div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hrow .sub{font-size:11.5px;color:var(--mute);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);border-radius:99px;padding:1px 6px;margin-left:6px;color:var(--dim)}
   .ritem{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2);font-size:13px}
   .ritem .grow{flex:1;min-width:0}
   .ritem .grow div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -179,12 +193,51 @@ function split(n){ var s = Number(n).toFixed(2).split('.'); return { d: Number(s
 function short(b){ return String(b||'').replace(/\s+LLC$/,''); }
 function dot(b){ return '<span class="dot" style="background:'+(COLORS[b]||'#8E8E8A')+'"></span>'; }
 
+/* ── history: tap a tile to see everything filed there, by month ── */
+document.addEventListener('click', function(e){ var t = e.target.closest && e.target.closest('.tile'); if (t) openHistory(t.dataset.which); });
+function openHistory(which) {
+  var h = document.getElementById('hist');
+  if (!h) { h = document.createElement('div'); h.id = 'hist'; h.className = 'hist'; document.body.appendChild(h); }
+  var color = COLORS[which] || 'var(--mute)';
+  var top = '<div class="top"><button class="lbl" id="hBack" style="background:none;border:0;padding:0">&larr; Back</button><div class="lbl" style="color:'+color+'">'+esc(which === 'Personal' ? 'Personal' : short(which))+'</div></div>';
+  h.innerHTML = '<div class="app">' + top + '<div class="lbl" style="margin-top:40px">Loading…</div></div>';
+  requestAnimationFrame(function(){ h.classList.add('on'); });
+  var close = function(){ h.classList.remove('on'); };
+  document.getElementById('hBack').onclick = close;
+  call('getHistory', [which], function(list){
+    var now = new Date(), mon = new Date(now); mon.setHours(0,0,0,0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    var week = 0, month = 0, year = 0, groups = [], cur = null;
+    (list || []).forEach(function(x){
+      var d = new Date(x.date), a = Number(x.amount) || 0;
+      if (d >= mon) week += a;
+      if (d.getFullYear() === now.getFullYear()) { year += a; if (d.getMonth() === now.getMonth()) month += a; }
+      var key = d.getFullYear() + '-' + d.getMonth();
+      if (!cur || cur.key !== key) { cur = { key: key, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), total: 0, rows: [] }; groups.push(cur); }
+      cur.total += a; cur.rows.push(x);
+    });
+    var body = '<div class="hbig">' + fmt(year) + '</div><div class="lbl" style="margin-top:6px">Spent in ' + now.getFullYear() + '</div>'
+      + '<div class="hsum"><span>This week <b>' + fmt(week) + '</b></span><span>This month <b>' + fmt(month) + '</b></span></div>';
+    if (!groups.length) body += '<div class="sub" style="margin-top:40px;color:var(--mute);font-size:13px">Nothing here yet.</div>';
+    groups.forEach(function(g){
+      body += '<div class="hmon"><div class="lbl" style="color:var(--ink)">' + esc(g.label) + '</div><div class="lbl">' + fmt(g.total) + '</div></div>';
+      g.rows.forEach(function(x){
+        var d = new Date(x.date), sub = [d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), x.type, x.note].filter(Boolean).map(esc).join(' · ');
+        var amt = split(x.amount);
+        body += '<div class="hrow"><div class="grow"><div>' + esc(x.store || 'Unknown') + (x.test ? '<span class="tag">test</span>' : '') + '</div><div class="sub">' + sub + '</div></div>'
+          + '<div>$' + amt.d + '<span style="color:var(--dim)">.' + amt.c + '</span></div></div>';
+      });
+    });
+    h.innerHTML = '<div class="app">' + top + body + '</div>';
+    document.getElementById('hBack').onclick = close;
+  }, function(e){ close(); showErr(e); });
+}
+
 /* ── main render ── */
 function render() {
   var app = document.getElementById('app');
   var bz = S.businesses;
-  var st = bz.map(function(b){ return '<div><div class="lbl" style="color:'+COLORS[b]+'">'+esc(short(b))+'</div><div class="v">'+fmt(S.stats[b].spend)+'</div></div>'; }).join('')
-    + '<div><div class="lbl">Personal</div><div class="v">'+fmt(S.personal)+'</div></div>';
+  var st = bz.map(function(b){ return '<div class="tile" data-which="'+esc(b)+'"><div class="lbl" style="color:'+COLORS[b]+'">'+esc(short(b))+'</div><div class="v">'+fmt(S.stats[b].spend)+'</div></div>'; }).join('')
+    + '<div class="tile" data-which="Personal"><div class="lbl">Personal</div><div class="v">'+fmt(S.personal)+'</div></div>';
   var head = '<div class="top"><div class="brand">SORTED</div><div class="lbl">'+S.inbox.length+' to sort</div></div>'
     + '<div class="stats">'+st+'</div><div class="lbl note" style="color:var(--dim)">Spent in '+S.year+'</div>';
 
@@ -427,6 +480,10 @@ document.addEventListener('visibilitychange', function(){ if (!document.hidden &
 
 /* ── demo data (only when opened outside Google, for previews) ── */
 function demo(fn, args) {
+  if (fn === 'getHistory') return [
+    { date: new Date().toISOString(), store: "Samy's Camera", amount: 612, type: 'Gear & Hardware', note: 'Lens pouches' },
+    { date: new Date(Date.now() - 864e5 * 3).toISOString(), store: 'Uber', amount: 24.5, type: 'Rideshare', note: '' },
+    { date: new Date(Date.now() - 864e5 * 40).toISOString(), store: 'Adobe', amount: 59.99, type: 'Subscriptions', note: '' } ];
   if (fn !== 'getState') return true;
   if (window.__demo) return window.__demo;
   return window.__demo = {
