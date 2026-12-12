@@ -104,6 +104,8 @@
   .loading{margin:120px auto;color:var(--mute);font-size:13px}
   .err{color:#FF8A7A;font-size:12px}
   .bg{display:inline-block;font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bg);background:#E8C468;border-radius:99px;padding:2px 7px;margin-left:8px;vertical-align:2px}
+  .ptr{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 6px);text-align:center;font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);opacity:0;pointer-events:none;z-index:30;transition:opacity .15s}
+  .app.pulling{transition:none}
   .edithint{font-size:11px;color:var(--dim);margin-top:6px}
 </style>
 </head>
@@ -112,6 +114,7 @@
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<div class="ptr" id="ptr">Pull to refresh</div>
 
 <script>
 // Your Sorted backend (Google Apps Script). This address holds no data on its own:
@@ -363,6 +366,15 @@ function toPersonal(it){ commit(it, { dest: 'personal' }, 'Personal'); }
 function commit(it, d, label) {
   if (busy) return; busy = true;
   S.inbox = S.inbox.filter(function(x){ return x.id !== it.id; });
+  // Show it as filed right away; the server catches up in the background.
+  var amt = Number(it.amount) || 0, sign = it.kind === 'Refund' ? -1 : 1;
+  if (it.kind !== 'Income') {
+    if (d.dest === 'personal') S.personal += sign * amt;
+    else if (d.dest === 'home') S.home += sign * amt;
+    else if (S.stats[d.business]) S.stats[d.business].spend += sign * amt;
+  } else if (S.stats[d.business]) S.stats[d.business].income += amt;
+  var where = d.dest === 'personal' ? 'Personal' : d.dest === 'home' ? 'Home' + (d.type ? ' · ' + d.type : '') : d.business + (d.type ? ' · ' + d.type : '');
+  S.recent = [{ id: it.id, store: it.store, amount: amt, where: where }].concat((S.recent || []).filter(function(r){ return r.id !== it.id; })).slice(0, 12);
   render();
   call('sortItem', [it.id, d], function(){
     busy = false; window.lastId = it.id;
@@ -526,6 +538,30 @@ function toast(html, withUndo, color) {
 }
 function hideToast(){ document.getElementById('toast').classList.remove('on'); }
 function showErr(e){ toast('<span class="err" style="color:#B3261E">'+esc(e && e.message || e)+'</span>'); }
+
+/* pull down to refresh */
+(function(){
+  var y0 = null, dy = 0, app = document.getElementById('app'), ind = document.getElementById('ptr'), spinning = false;
+  function blocked(t){ return spinning || !S || (t.closest && t.closest('.card, .sheet, .hist, input, button')) || document.getElementById('sheet').classList.contains('on') || window.scrollY > 0; }
+  document.addEventListener('touchstart', function(e){ y0 = blocked(e.target) ? null : e.touches[0].clientY; dy = 0; }, { passive: true });
+  document.addEventListener('touchmove', function(e){
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    var pull = Math.min(dy * 0.5, 70);
+    app.style.transform = pull ? 'translateY(' + pull + 'px)' : '';
+    ind.style.opacity = Math.min(dy / 120, 1);
+    ind.textContent = dy > 120 ? 'Release to refresh' : 'Pull to refresh';
+  }, { passive: true });
+  document.addEventListener('touchend', function(){
+    if (y0 === null) return; y0 = null;
+    app.style.transition = 'transform .2s'; 
+    if (dy > 120) {
+      spinning = true; ind.textContent = 'Refreshing…'; ind.style.opacity = 1; app.style.transform = 'translateY(36px)';
+      call('getState', [], function(st){ S = st; render(); done(); prefetching = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
+    } else done();
+    function done(){ spinning = false; app.style.transform = ''; ind.style.opacity = 0; setTimeout(function(){ app.style.transition = ''; }, 220); }
+  });
+})();
 
 /* refresh when you come back to the app */
 document.addEventListener('visibilitychange', function(){ if (!document.hidden && S) load(); });
