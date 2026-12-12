@@ -668,7 +668,7 @@ function showErr(e){ toast('<span class="err" style="color:#B3261E">'+esc(e && e
     app.style.transition = 'transform .2s'; 
     if (dy > 120) {
       spinning = true; ind.textContent = 'Refreshing…'; ind.style.opacity = 1; app.style.transform = 'translateY(36px)';
-      call('getState', [true], function(st){ S = st; try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch (e) {} render(); done(); prefetching = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
+      call('getState', [], function(st){ S = st; try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch (e) {} render(); done(); prefetching = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
     } else done();
     function done(){ spinning = false; app.style.transform = ''; ind.style.opacity = 0; setTimeout(function(){ app.style.transition = ''; }, 220); }
   });
