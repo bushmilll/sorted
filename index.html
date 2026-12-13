@@ -346,6 +346,12 @@ function render() {
   var nb = document.getElementById('nOn'); if (nb) nb.onclick = enablePush;
 }
 
+// Alerts like BofA's "charge online or by phone" don't name the store.
+function nameless(it) {
+  return !it.guessed && /^(unknown|online charge|(credit|debit)( card)? (charge|purchase|transaction)|card (charge|purchase)|purchase|charge|transaction|payment|(declined, )?(a )?charge (made )?(online|by phone)( or by phone)?|online (or phone )?(charge|purchase))$/i.test(String(it.store || '').trim());
+}
+function shownStore(it) { return nameless(it) ? 'Online charge' : (it.store || 'Unknown'); }
+
 function cardHTML(it) {
   var a = split(it.amount), inc = it.kind === 'Income';
   var sign = inc ? '+' : (it.kind === 'Refund' ? '−' : '');
@@ -354,9 +360,9 @@ function cardHTML(it) {
     + '<div class="row lbl"><div>'+esc(it.when||'')+'</div><div>'+(inc?'Money in':it.kind==='Refund'?'Refund':'Expense')+'</div></div>'
     + '<div style="flex:1;display:flex;flex-direction:column;justify-content:center">'
     +   '<div class="amt">'+sign+'$'+a.d+'<small>.'+a.c+'</small></div>'
-    +   '<div class="store">'+esc(it.store)+(it.guessed?'<span class="bg">Best guess</span>':'')+'</div>'
-    +   '<div class="sub">'+esc([it.guessed && it.bankSaid ? 'Bank said “'+it.bankSaid+'”' : it.location, it.card].filter(Boolean).join(' · '))+'</div>'
-    +   '<div class="edithint">Tap to edit</div>'
+    +   '<div class="store">'+esc(shownStore(it))+(it.guessed?'<span class="bg">Best guess</span>':'')+'</div>'
+    +   '<div class="sub">'+esc([it.guessed && it.bankSaid ? 'Bank said “'+it.bankSaid+'”' : nameless(it) ? 'Bank didn\u2019t say the store' : it.location, it.card].filter(Boolean).join(' · '))+'</div>'
+    +   '<div class="edithint">'+(nameless(it)?'Tap to add the store':'Tap to edit')+'</div>'
     +   guess
     + '</div>'
     + '<div class="hints lbl"><div style="color:var(--ink)">← '+(inc?'Business income':'A business')+'</div><div>Personal →</div></div>'
