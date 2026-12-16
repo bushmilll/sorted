@@ -88,7 +88,7 @@
   .chips{display:flex;flex-wrap:wrap;gap:8px}
   .chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:9px 13px;font-size:13px;font-weight:500}
   .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-  input[type=text],input[type=number],input[inputmode]{width:100%;background:#0F0F11;border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-size:15px;padding:13px 14px;outline:none}
+  input[type=text],input[type=password],input[type=number],input[inputmode]{width:100%;background:#0F0F11;border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-size:15px;padding:13px 14px;outline:none}
   input:focus{border-color:var(--mute)}
   .check{display:flex;align-items:center;gap:12px;font-size:13px;color:#C9C9C5}
   .check input{width:20px;height:20px;margin:0;accent-color:var(--ink)}
@@ -203,6 +203,7 @@ function load(force) {
     }
     render();
     setTimeout(prefetchHistory, 400);
+    pollBank();
   });
 }
 window.addEventListener('hashchange', function(){ if (KEY) load(); });
@@ -605,10 +606,13 @@ function openAdd() {
 function openCatch() {
   var sheet = document.getElementById('sheet');
   sheet.innerHTML = '<div class="grab"></div><div class="top"><div style="font-size:11px;font-weight:600;letter-spacing:.06em">MONTHLY CATCH-UP</div><button class="link" id="cX">Close</button></div>'
+    + '<div id="bankBox" style="display:flex;flex-direction:column;gap:12px"><div class="sub">Checking your bank connection…</div></div>'
+    + '<div style="font-size:11px;font-weight:600;letter-spacing:.06em;margin-top:10px">OR IMPORT A FILE</div>'
     + '<div class="sub" style="font-size:13px;line-height:1.5">In Bank of America, open each account → Download transactions → CSV / Microsoft Excel format. Pick that file here. Anything the buzzes missed gets added; anything already logged is skipped.</div>'
     + '<label class="btn solid" style="display:flex;align-items:center;justify-content:center">Choose file<input type="file" id="cFile" accept=".csv,text/csv" style="display:none"></label>'
     + '<div id="cOut" class="sub"></div>';
   document.getElementById('cX').onclick = closeSheet;
+  call('plaidStatus', [], drawBank, function(e){ var b = document.getElementById('bankBox'); if (b) b.innerHTML = '<div class="sub">'+esc(e.message||e)+'</div>'; });
   document.getElementById('cFile').onchange = function(e){
     var f = e.target.files[0]; if (!f) return;
     var out = document.getElementById('cOut'); out.textContent = 'Reading…';
@@ -707,6 +711,95 @@ function demo(fn, args) {
   };
 }
 
+/* ── bank connection (Plaid): real store names for charges the alerts don't name ── */
+function drawBank(st) {
+  var box = document.getElementById('bankBox'); if (!box) return;
+  var h = '<div style="font-size:11px;font-weight:600;letter-spacing:.06em">BANK CONNECTION</div>';
+  if (!st.hasKeys) {
+    h += '<div class="sub" style="font-size:13px;line-height:1.5">Lets Sorted read your card transactions (read-only) so every charge gets its real store name. In Plaid, open Developers → Keys and paste your client ID and Production secret here. They go straight to your private backend.</div>'
+      + '<input type="text" id="pId" placeholder="Client ID" autocomplete="off" autocapitalize="off" spellcheck="false">'
+      + '<input type="password" id="pSecret" placeholder="Production secret" autocomplete="off">'
+      + '<button class="btn solid" id="pSave">Save keys</button><div id="pMsg" class="sub"></div>';
+    box.innerHTML = h;
+    document.getElementById('pSave').onclick = function(){
+      var b = this, msg = document.getElementById('pMsg'); b.disabled = true; msg.textContent = 'Checking with Plaid…';
+      call('plaidSaveKeys', [document.getElementById('pId').value, document.getElementById('pSecret').value], function(st2){ drawBank(st2); toast('Plaid keys saved'); },
+        function(e){ b.disabled = false; msg.innerHTML = '<span class="err" style="color:#E5484D">'+esc(e.message||e)+'</span>'; });
+    };
+    return;
+  }
+  (st.banks || []).forEach(function(b){
+    var when = b.lastSync ? 'Checked ' + new Date(b.lastSync).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Waiting for the first transactions';
+    h += '<div class="inv" style="cursor:default"><div class="grow"><div style="font-weight:500">'+esc(b.name)+'</div>'
+      + '<div class="sub" style="margin-top:3px">'+esc((b.accounts||[]).join(' · ') || '')+'</div>'
+      + '<div class="sub" style="margin-top:3px;color:'+(b.error?'#E5484D':'var(--dim)')+'">'+esc(b.error || when)+'</div></div>'
+      + (b.error ? '<button class="fix" data-fixbank="'+esc(b.id)+'">Sign in</button>' : '') + '</div>';
+  });
+  h += '<button class="btn'+((st.banks||[]).length ? '' : ' solid')+'" id="pLink">'+((st.banks||[]).length ? '+ Connect another account' : 'Connect your bank')+'</button>'
+    + ((st.banks||[]).length ? '<button class="link on" id="pSync" style="align-self:flex-start">Check for names now</button>' : '')
+    + '<div id="pMsg" class="sub"></div>';
+  box.innerHTML = h;
+  document.getElementById('pLink').onclick = function(){ startPlaid(); };
+  var sy = document.getElementById('pSync');
+  if (sy) sy.onclick = function(){
+    var msg = document.getElementById('pMsg'); msg.textContent = 'Checking…';
+    call('plaidSyncNow', [], function(r){ msg.textContent = r.named ? r.named + ' charge' + (r.named === 1 ? '' : 's') + ' named' : 'Nothing new to name yet'; load(true); call('plaidStatus', [], drawBank); },
+      function(e){ msg.innerHTML = '<span style="color:#E5484D">'+esc(e.message||e)+'</span>'; });
+  };
+  Array.prototype.forEach.call(box.querySelectorAll('[data-fixbank]'), function(b){ b.onclick = function(){ startPlaid(b.dataset.fixbank); }; });
+}
+function plaidLib(cb) {
+  if (window.Plaid) return cb();
+  var sc = document.createElement('script');
+  sc.src = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
+  sc.onload = cb; sc.onerror = function(){ showErr(new Error('Couldn’t load Plaid. Check your connection.')); };
+  document.head.appendChild(sc);
+}
+function startPlaid(itemId) {
+  var msg = document.getElementById('pMsg'); if (msg) msg.textContent = 'Opening Plaid…';
+  call('plaidLinkToken', itemId ? [itemId] : [], function(token){
+    try { localStorage.setItem('sorted_plaid_lt', token); } catch (e) {}
+    plaidLib(function(){ openPlaid(token); });
+  }, function(e){ if (msg) msg.innerHTML = '<span style="color:#E5484D">'+esc(e.message||e)+'</span>'; else showErr(e); });
+}
+function openPlaid(token, returnedFrom) {
+  var cfg = {
+    token: token,
+    onSuccess: function(publicToken, meta){
+      try { localStorage.removeItem('sorted_plaid_lt'); } catch (e) {}
+      toast('Connecting…');
+      call('plaidExchange', [publicToken, { institution: meta && meta.institution && meta.institution.name, accounts: ((meta && meta.accounts) || []).map(function(a){ return { id: a.id, name: a.name, mask: a.mask }; }) }],
+        function(st){ toast('Bank connected'); var b = document.getElementById('bankBox'); if (b) drawBank(st); load(true); });
+    },
+    onExit: function(err){ var m = document.getElementById('pMsg'); if (m) m.innerHTML = err ? '<span style="color:#E5484D">'+esc(err.display_message || err.error_message || 'Plaid closed')+'</span>' : ''; }
+  };
+  if (returnedFrom) cfg.receivedRedirectUri = returnedFrom;
+  window.Plaid.create(cfg).open();
+}
+/* coming back from your bank's own sign-in page */
+function resumePlaid() {
+  if (!/[?&]oauth_state_id=/.test(location.search)) return false;
+  var back = location.href, token = null;
+  try { token = localStorage.getItem('sorted_plaid_lt'); } catch (e) {}
+  history.replaceState(null, '', location.pathname);
+  if (!token || !KEY) return false;
+  plaidLib(function(){ openPlaid(token, back); });
+  return true;
+}
+/* charges still waiting on a name: ask the bank again shortly after opening */
+var bankPoll = 0;
+function waitingName(it) {
+  return !it.edited && !it.fromBank && (it.guessed || /^(unknown|online charge|(credit|debit)( card)? (charge|purchase|transaction)|card (charge|purchase)|purchase|charge|transaction|payment|(a )?charge (made )?(online|by phone)( or by phone)?|online (or phone )?(charge|purchase))$/i.test(String(it.store || '').trim()));
+}
+function pollBank() {
+  if (DEMO || !S || !S.inbox || !S.inbox.some(waitingName) || bankPoll > 2) return;
+  bankPoll++;
+  setTimeout(function(){
+    call('plaidSyncNow', [], function(r){ if (r.named) load(true); else if (r.banks) pollBank(); }, function(){});
+  }, bankPoll === 1 ? 20000 : 60000);
+}
+
+resumePlaid();
 load();
 </script>
 </body>
