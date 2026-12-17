@@ -65,6 +65,17 @@
   .hsum{display:flex;gap:18px;margin-top:10px;font-size:13px;color:var(--mute)}
   .hsum b{color:var(--ink);font-weight:500}
   .hmon{display:flex;justify-content:space-between;align-items:baseline;margin-top:26px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .vt{background:none;border:1px solid var(--line);border-radius:99px;color:var(--mute);font-size:10px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;padding:4px 9px;margin-left:10px}
+  .ilist{margin-top:18px;border-top:1px solid var(--line2)}
+  .irow{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line2)}
+  .irow .grow{flex:1;min-width:0;cursor:pointer}
+  .irow .nm{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .irow .sub{font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .irow .gs{font-size:11px;margin-top:5px;color:var(--ink);display:flex;align-items:center;gap:6px}
+  .irow .am{font-size:13.5px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .irow .acts{display:flex;gap:6px;margin-top:7px;justify-content:flex-end}
+  .irow .acts button{background:none;border:1px solid var(--line);border-radius:99px;color:var(--ink);font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:5px 9px}
+  .irow .acts button.p{color:var(--mute)}
   .hrow{display:flex;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line2);font-size:14px}
   .hrow .grow{flex:1;min-width:0}
   .hrow .grow div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -322,12 +333,20 @@ function render() {
   var bz = S.businesses;
   var st = bz.map(function(b){ return '<div class="tile" data-which="'+esc(b)+'"><div class="lbl" style="color:'+COLORS[b]+'">'+esc(short(b))+'</div><div class="v">'+fmt(S.stats[b].spend)+'</div></div>'; }).join('')
     + '<div class="tile" data-which="Personal"><div class="lbl">Personal</div><div class="v">'+fmt(S.personal)+'</div></div>';
-  var head = '<div class="top"><div class="brand">SORTED</div><div class="lbl">'+S.inbox.length+' to sort</div></div>'
+  var head = '<div class="top"><div class="brand">SORTED</div><div style="display:flex;align-items:baseline"><div class="lbl">'+S.inbox.length+' to sort</div>'+(S.inbox.length ? '<button class="vt" id="vT">'+(VIEW==='list'?'Cards':'List')+'</button>' : '')+'</div></div>'
     + '<div class="stats">'+st+'</div><div class="lbl note" style="color:var(--dim)">Spent in '+S.year+'</div>'
     + (pushNeeded() ? '<div class="nbar"><div class="grow">Get buzzes with the Sorted icon</div><button id="nOn">Turn on</button></div>' : '');
 
   if (!S.inbox.length) {
     app.innerHTML = head + emptyHTML() + footHTML(false);
+  } else if (VIEW === 'list') {
+    app.innerHTML = head + '<div class="ilist">' + S.inbox.map(listRowHTML).join('') + '</div>' + footHTML(true);
+    Array.prototype.forEach.call(app.querySelectorAll('.irow'), function(row){
+      var it = S.inbox.find(function(x){ return x.id === row.dataset.id; }); if (!it) return;
+      row.querySelector('.grow').onclick = function(){ openEdit(it); };
+      row.querySelector('[data-a=b]').onclick = function(){ openBiz(it); };
+      row.querySelector('[data-a=p]').onclick = function(){ toPersonal(it); };
+    });
   } else {
     app.innerHTML = head + '<div class="stage" id="stage"></div>'
       + '<div class="btns"><button class="btn solid" id="bBiz">A business</button><button class="btn" id="bPers">Personal</button></div>'
@@ -343,8 +362,21 @@ function render() {
     document.getElementById('bBiz').onclick = function(){ openBiz(S.inbox[0]); };
     document.getElementById('bPers').onclick = function(){ fly(document.querySelector('.card:last-child'), 1, function(){ toPersonal(S.inbox[0]); }); };
   }
+  var vt = document.getElementById('vT');
+  if (vt) vt.onclick = function(){ VIEW = VIEW === 'list' ? 'cards' : 'list'; try { localStorage.setItem('sorted_view', VIEW); } catch (e) {} render(); };
   bindFoot();
   var nb = document.getElementById('nOn'); if (nb) nb.onclick = enablePush;
+}
+/* list view: every waiting charge at once */
+var VIEW = 'cards'; try { VIEW = localStorage.getItem('sorted_view') || 'cards'; } catch (e) {}
+function listRowHTML(it) {
+  var inc = it.kind === 'Income', sign = inc ? '+' : (it.kind === 'Refund' ? '−' : '');
+  var card = (String(it.card || '').match(/\u2026\d{4}/) || [])[0] || it.card;
+  var sub = [it.when, card, nameless(it) ? 'Store not named' : (it.guessed ? 'Best guess' : '')].filter(Boolean).join(' · ');
+  var gs = it.sugBiz ? '<div class="gs">'+dot(it.sugBiz)+esc(short(it.sugBiz))+(it.sugType ? '<span style="color:var(--mute)">· '+esc(it.sugType)+'</span>' : '')+'</div>' : '';
+  return '<div class="irow" data-id="'+esc(it.id)+'"><div class="grow"><div class="nm">'+esc(shownStore(it))+'</div><div class="sub">'+esc(sub)+'</div>'+gs+'</div>'
+    + '<div><div class="am" style="'+(inc?'color:var(--bush)':'')+'">'+sign+'$'+Number(it.amount).toFixed(2)+'</div>'
+    + '<div class="acts"><button data-a="b">'+(inc?'Income':'Business')+'</button><button class="p" data-a="p">Personal</button></div></div></div>';
 }
 
 // Alerts like BofA's "charge online or by phone" don't name the store.
