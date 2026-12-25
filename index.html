@@ -820,7 +820,7 @@ function drawBank(st) {
     h += '<div class="inv" style="cursor:default"><div class="grow"><div style="font-weight:500">'+esc(b.name)+'</div>'
       + '<div class="sub" style="margin-top:3px">'+esc((b.accounts||[]).join(' · ') || '')+'</div>'
       + '<div class="sub" style="margin-top:3px;color:'+(b.error?'#E5484D':'var(--dim)')+'">'+esc(b.error || when)+'</div></div>'
-      + (b.error ? '<button class="fix" data-fixbank="'+esc(b.id)+'">Sign in</button>' : '') + '</div>';
+      + '<button class="fix" data-fixbank="'+esc(b.id)+'">'+(b.error ? 'Fix' : 'Change cards')+'</button>' + '</div>';
   });
   h += '<button class="btn'+((st.banks||[]).length ? '' : ' solid')+'" id="pLink">'+((st.banks||[]).length ? '+ Connect another account' : 'Connect your bank')+'</button>'
     + ((st.banks||[]).length ? '<button class="link on" id="pSync" style="align-self:flex-start">Check for names now</button>' : '')
