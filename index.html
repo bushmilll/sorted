@@ -561,7 +561,9 @@ function undo() {
 function openBiz(it, o) {
   o = o || {};
   var inc = it.kind === 'Income';
-  var pick = { business: it.sugBiz && it.sugBiz !== 'Personal' ? it.sugBiz : S.defaultBusiness, type: it.sugType || '', invoiceRow: null, remember: false, monthly: !!it.monthly };
+  var pick = { business: it.sugBiz && it.sugBiz !== 'Personal' ? it.sugBiz : S.defaultBusiness, type: it.sugType || '', invoiceRow: null, remember: null, monthly: !!it.monthly };
+  // Subscriptions and software are remembered the first time. Stores that sell everything aren't, and unticking the box always wins.
+  var keeps = function(){ return pick.remember !== null ? pick.remember : !pick.home && !pick.personal && !inc && /^(Subscriptions|Software)$/.test(pick.type) && !/^\s*(apple|amazon|amzn|google|paypal|walmart|target|best buy|costco)\b/i.test(it.store || ''); };
   if (o.refile) {   // reopen something already filed, set the way it was filed
     var w = String(o.where || '').split(' · ');
     if (w[0] === 'Personal') pick.personal = true;
@@ -591,14 +593,14 @@ function openBiz(it, o) {
       + '<button class="inv'+(pick.invoiceRow===0?' on':'')+'" data-row="0"><div class="grow"><div><b>New income</b></div><div>Not on an invoice yet</div></div></button>'
       + (pick.invoiceRow===0 ? '<input type="text" id="nClient" placeholder="Client" value="'+esc(it.store)+'"><input type="text" id="nService" placeholder="Service (e.g. Videography/Editing)">' : '');
     } else if (pick.personal) {
-      mid = '';
+      mid = '<label class="check"><span style="flex:1">Always file '+esc(it.store)+' like this</span><input type="checkbox" id="nRem"'+(keeps()?' checked':'')+'></label>';
     } else {
       var askWho = pick.type === 'Meals', askWhat = it.askWhat;
       mid = '<div class="lbl">Type</div><div class="chips">' + types.map(function(t){
           return '<button class="chip'+(pick.type===t?' on':'')+'" data-t="'+esc(t)+'">'+esc(t)+'</button>'; }).join('') + '</div>'
         + '<input type="text" id="nNote" placeholder="'+(askWho?'Who with / what for?':askWhat?'What was it? (your CPA will ask)':'Note (optional)')+'" value="'+esc(pick.note||'')+'">'
         + '<label class="check"><span style="flex:1">Monthly bill (keep its charges together)</span><input type="checkbox" id="nMon"'+(pick.monthly?' checked':'')+'></label>'
-        + '<label class="check"><span style="flex:1">Always file '+esc(it.store)+' like this</span><input type="checkbox" id="nRem"'+(pick.remember?' checked':'')+'></label>';
+        + '<label class="check"><span style="flex:1">Always file '+esc(it.store)+' like this</span><input type="checkbox" id="nRem"'+(keeps()?' checked':'')+'></label>';
     }
     var ready = pick.personal || (inc ? pick.invoiceRow !== null : !!pick.type);
     sheet.innerHTML = '<div class="grab"></div>'
@@ -622,12 +624,12 @@ function openBiz(it, o) {
     document.getElementById('nGo').onclick = function(){
       keepNote();
       var d;
-      if (pick.personal) d = { dest: 'personal' };
+      if (pick.personal) d = { dest: 'personal', remember: keeps() };
       else if (inc) {
         d = { dest: 'business', business: pick.business, invoiceRow: pick.invoiceRow || null };
         if (!pick.invoiceRow) { d.client = val('nClient'); d.service = val('nService'); }
-      } else if (pick.home) d = { dest: 'home', type: pick.type, remember: pick.remember, monthly: true };
-      else d = { dest: 'business', business: pick.business, type: pick.type, note: pick.note || '', remember: pick.remember, monthly: pick.monthly };
+      } else if (pick.home) d = { dest: 'home', type: pick.type, remember: keeps(), monthly: true };
+      else d = { dest: 'business', business: pick.business, type: pick.type, note: pick.note || '', remember: keeps(), monthly: pick.monthly };
       closeSheet();
       if (o.refile) return refile(it, d, pick.store, o.after);
       var c = document.querySelector('.card:last-child');
