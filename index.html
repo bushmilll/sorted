@@ -346,7 +346,8 @@ function render() {
     + '<div class="tile" data-which="Personal"><div class="lbl">Personal</div><div class="v">'+fmt(S.personal)+'</div></div>';
   var head = '<div class="top"><div class="brand">SORTED</div><div style="display:flex;align-items:baseline"><div class="lbl">'+S.inbox.length+' to sort</div>'+(S.inbox.length ? '<button class="vt" id="vT">'+(VIEW==='list'?'Cards':'List')+'</button>' : '')+'</div></div>'
     + '<div class="stats">'+st+'</div><div class="lbl note" style="color:var(--dim)">Spent in '+S.year+'</div>'
-    + (pushNeeded() ? '<div class="nbar"><div class="grow">Get buzzes with the Sorted icon</div><button id="nOn">Turn on</button></div>' : '');
+    + (pushNeeded() ? '<div class="nbar"><div class="grow">Get buzzes with the Sorted icon</div><button id="nOn">Turn on</button></div>' : '')
+    + (S.bank ? '<div class="nbar"><div class="grow">'+esc(S.bank.msg)+'</div><button id="bFix">Fix</button></div>' : '');
 
   if (!S.inbox.length) {
     app.innerHTML = head + emptyHTML() + footHTML(false);
@@ -377,6 +378,7 @@ function render() {
   if (vt) vt.onclick = function(){ VIEW = VIEW === 'list' ? 'cards' : 'list'; try { localStorage.setItem('sorted_view', VIEW); } catch (e) {} render(); };
   bindFoot();
   var nb = document.getElementById('nOn'); if (nb) nb.onclick = enablePush;
+  var bf = document.getElementById('bFix'); if (bf) bf.onclick = function(){ bf.disabled = true; bf.textContent = '…'; toast('Opening your bank. Check every card you want in Sorted.'); startPlaid(S.bank.id); setTimeout(function(){ if (document.getElementById('bFix') === bf) { bf.disabled = false; bf.textContent = 'Fix'; } }, 15000); };
 }
 /* list view: every waiting charge at once */
 var VIEW = 'cards'; try { VIEW = localStorage.getItem('sorted_view') || 'cards'; } catch (e) {}
