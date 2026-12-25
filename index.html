@@ -137,7 +137,6 @@
 var API = 'https://script.google.com/macros/s/AKfycbxYwgh0jy52MdA0VLcvuDSDbKLvqngI_v3m2YynGmHvKsXO0eSut9-LjKi9aDXMtbXC2w/exec';
 var KEY = null; try { KEY = localStorage.getItem('sorted_token'); } catch (e) {}
 var S = null;          // state from server
-var busy = false;
 var COLORS = { 'Bushmill LLC': '#2EC4B0', 'Picture Magic LLC': '#4D7CFF', Home: '#C9C9C5', Personal: '#8E8E8A' };
 var DEMO = /[?&]demo/.test(location.search);
 
@@ -151,10 +150,13 @@ function call(fn, args, ok, fail) {
   }, function(e){ (fail || showErr)(e); });
 }
 function post(body, ok, fail) {
-  fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
-    .then(function(r){ return r.json(); }).then(ok).catch(function(){ fail(new Error('No connection. Try again.')); });
+  var ac = window.AbortController ? new AbortController() : null, t = ac && setTimeout(function(){ ac.abort(); }, 60000);
+  var ok0 = ok, fail0 = fail; ok = function(r){ clearTimeout(t); ok0(r); }; fail = function(e){ clearTimeout(t); e.offline = true; fail0(e); };
+  var said = false;
+  fetch(API, { signal: ac ? ac.signal : undefined, method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json(); }).then(function(r){ said = true; ok(r); }).catch(function(e){ if (said) { if (window.console) console.error(e); return; } fail(new Error('No connection. Try again.')); });
 }
-function forget(){ KEY = null; HC = {}; try { localStorage.removeItem('sorted_token'); localStorage.removeItem('sorted_hist'); localStorage.removeItem('sorted_state'); } catch (e) {} }
+function forget(){ KEY = null; HC = {}; Q = []; gone = {}; try { localStorage.removeItem('sorted_token'); localStorage.removeItem('sorted_hist'); localStorage.removeItem('sorted_state'); localStorage.removeItem('sorted_queue'); } catch (e) {} }
 
 /* ── lock screen: set or enter your passcode once per phone ── */
 function lockScreen(msg) {
@@ -199,13 +201,22 @@ function applyState(s, fromCache) {
   if (document.getElementById('sheet').classList.contains('on') || window.dragging) { window.renderLater = true; return false; }
   return true;
 }
+/* A reply that set off before a swipe finished saving still lists that charge. Leave those out. */
+function settle(s, asked) {
+  if (!s || !s.inbox) return s;
+  Object.keys(gone).forEach(function(id){ if (gone[id] < asked) delete gone[id]; });
+  s.inbox = s.inbox.filter(function(x){ return !gone[x.id] && !queued(x.id); });
+  Q.forEach(function(q){ if (!q.undo && !(s.recent || []).some(function(r){ return r.id === q.it.id; })) tally(s, q.it, q.d); });
+  return s;
+}
 function load(force) {
   if (!KEY && !DEMO) return lockScreen();
   if (!S && !DEMO) {   // show the last known state instantly, then refresh it
-    try { var c = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (c && c.inbox) { S = c; render(); } } catch (e) {}
+    try { var c = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (c && c.inbox) { S = settle(c, 0); render(); } } catch (e) {}
   }
+  var asked = Date.now();
   call('getState', force ? [true] : [], function(s){
-    if (!applyState(s)) return;
+    if (!applyState(settle(s, asked))) return;
     var m = location.hash.match(/tx=([^&]+)/);
     if (m && S.inbox) {
       var id = decodeURIComponent(m[1]), i = S.inbox.findIndex(function(x){ return x.id === id; });
@@ -215,7 +226,7 @@ function load(force) {
     render();
     setTimeout(prefetchHistory, 400);
     pollBank();
-  });
+  }, S ? function(e){ if (!e.offline) showErr(e); } : null);
 }
 window.addEventListener('hashchange', function(){ if (KEY) load(); });
 
@@ -317,9 +328,9 @@ function openHistory(which) {
 /* history cache: fetched in the background right after the app opens */
 var HC = {}; try { HC = JSON.parse(localStorage.getItem('sorted_hist') || '{}'); } catch (e) {}
 function saveHC(){ try { localStorage.setItem('sorted_hist', JSON.stringify(HC)); } catch (e) {} }
-var prefetching = false;
+var prefetching = false, prefetched = false;
 function prefetchHistory() {
-  if (prefetching || !S || DEMO) return; prefetching = true;
+  if (prefetching || prefetched || !S || DEMO || Q.length) return; prefetching = prefetched = true;
   var list = (S.businesses || []).concat(['Personal', 'Home']), left = list.length;
   list.forEach(function(w){
     call('getHistory', [w], function(r){ HC[w] = r; saveHC(); if (--left === 0) prefetching = false; },
@@ -360,7 +371,7 @@ function render() {
       if (!depth) drag(c, it);
     });
     document.getElementById('bBiz').onclick = function(){ openBiz(S.inbox[0]); };
-    document.getElementById('bPers').onclick = function(){ fly(document.querySelector('.card:last-child'), 1, function(){ toPersonal(S.inbox[0]); }); };
+    document.getElementById('bPers').onclick = function(){ var it = S.inbox[0]; fly(document.querySelector('.card:last-child'), 1, function(){ toPersonal(it); }); };
   }
   var vt = document.getElementById('vT');
   if (vt) vt.onclick = function(){ VIEW = VIEW === 'list' ? 'cards' : 'list'; try { localStorage.setItem('sorted_view', VIEW); } catch (e) {} render(); };
@@ -383,7 +394,7 @@ function listRowHTML(it) {
 function nameless(it) {
   return !it.guessed && /^(unknown|online charge|(credit|debit)( card)? (charge|purchase|transaction)|card (charge|purchase)|purchase|charge|transaction|payment|(declined, )?(a )?charge (made )?(online|by phone)( or by phone)?|online (or phone )?(charge|purchase))$/i.test(String(it.store || '').trim());
 }
-function shownStore(it) { return nameless(it) ? 'Online charge' : (it.store || 'Unknown'); }
+function shownStore(it) { return nameless(it) ? 'Name not in yet' : (it.store || 'Name not in yet'); }
 
 function cardHTML(it) {
   var a = split(it.amount), inc = it.kind === 'Income';
@@ -394,7 +405,7 @@ function cardHTML(it) {
     + '<div style="flex:1;display:flex;flex-direction:column;justify-content:center">'
     +   '<div class="amt">'+sign+'$'+a.d+'<small>.'+a.c+'</small></div>'
     +   '<div class="store">'+esc(shownStore(it))+(it.guessed?'<span class="bg">Best guess</span>':'')+'</div>'
-    +   '<div class="sub">'+esc([it.guessed && it.bankSaid ? 'Bank said “'+it.bankSaid+'”' : nameless(it) ? 'Bank didn\u2019t say the store' : it.location, it.card].filter(Boolean).join(' · '))+'</div>'
+    +   '<div class="sub">'+esc([it.guessed && it.bankSaid ? 'Bank said “'+it.bankSaid+'”' : nameless(it) ? 'Waiting on your bank for the store' : it.location, it.card].filter(Boolean).join(' · '))+'</div>'
     +   '<div class="edithint">'+(nameless(it)?'Tap to add the store':'Tap to edit')+'</div>'
     +   guess
     + '</div>'
@@ -446,14 +457,16 @@ function drag(c, it) {
     stampL.style.opacity = dx < 0 ? p : 0; stampR.style.opacity = dx > 0 ? p : 0;
     c.style.borderColor = dx < -40 ? 'var(--ink)' : dx > 40 ? 'var(--pers)' : 'var(--line)';
   });
-  function end(){
+  function end(e){
     window.dragging = false;
     if (!on) return; on = false;
+    if (e.type === 'pointercancel') { snap(); return later(); }
     if (moved < 8) { snap(); return openEdit(it); }
     if (dx < -110) { openBiz(it); snap(); }
     else if (dx > 110) fly(c, 1, function(){ toPersonal(it); });
-    else snap();
+    else { snap(); later(); }
   }
+  function later(){ if (window.renderLater) { window.renderLater = false; setTimeout(function(){ if (!window.dragging) render(); }, 260); } }
   function snap(){ c.style.transition = 'transform .25s'; c.style.transform = ''; stampL.style.opacity = stampR.style.opacity = 0; c.style.borderColor = ''; }
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
 }
@@ -466,34 +479,66 @@ function fly(c, dir, then) {
 /* ── actions ── */
 function toPersonal(it){ commit(it, { dest: 'personal' }, 'Personal'); }
 
-function commit(it, d, label) {
-  if (busy) return; busy = true;
-  S.inbox = S.inbox.filter(function(x){ return x.id !== it.id; });
-  // Show it as filed right away; the server catches up in the background.
+/* ── saving: swipes are never blocked. Each one leaves the pile at once and waits its turn in this list,
+   which is kept on the phone, so nothing is lost if you close the app or lose signal. ── */
+var Q = [], gone = {}, sending = false, retry = 0;
+try { Q = JSON.parse(localStorage.getItem('sorted_queue') || '[]'); } catch (e) {}
+function saveQ(){ try { localStorage.setItem('sorted_queue', JSON.stringify(Q)); } catch (e) {} }
+function queued(id){ return Q.some(function(q){ return q.it.id === id; }); }
+
+/* count a charge in the totals and the recent list right away */
+function tally(s, it, d) {
   var amt = Number(it.amount) || 0, sign = it.kind === 'Refund' ? -1 : 1;
   if (it.kind !== 'Income') {
-    if (d.dest === 'personal') S.personal += sign * amt;
-    else if (d.dest === 'home') { S.home += sign * amt; if (S.stats[S.defaultBusiness]) S.stats[S.defaultBusiness].spend += sign * amt; }   // Home bills count toward Bushmill
-    else if (S.stats[d.business]) S.stats[d.business].spend += sign * amt;
-  } else if (S.stats[d.business]) S.stats[d.business].income += amt;
+    if (d.dest === 'personal') s.personal += sign * amt;
+    else if (d.dest === 'home') { s.home += sign * amt; if (s.stats[s.defaultBusiness]) s.stats[s.defaultBusiness].spend += sign * amt; }   // Home bills count toward Bushmill
+    else if (s.stats[d.business]) s.stats[d.business].spend += sign * amt;
+  } else if (s.stats[d.business]) s.stats[d.business].income += amt;
   var where = d.dest === 'personal' ? 'Personal' : d.dest === 'home' ? 'Home' + (d.type ? ' · ' + d.type : '') : d.business + (d.type ? ' · ' + d.type : '');
-  S.recent = [{ id: it.id, store: it.store, amount: amt, where: where }].concat((S.recent || []).filter(function(r){ return r.id !== it.id; })).slice(0, 12);
-  render();
-  call('sortItem', [it.id, d], function(){
-    busy = false; window.lastId = it.id;
-    toast('<b>'+esc(label)+'</b> · '+esc(it.store)+' $'+Number(it.amount).toFixed(2), true, COLORS[label] || COLORS[label+' LLC'] || '#8E8E8A');
-    load();
-  }, function(e){ busy = false; showErr(e); load(); });
+  s.recent = [{ id: it.id, store: it.store, amount: amt, where: where }].concat((s.recent || []).filter(function(r){ return r.id !== it.id; })).slice(0, 12);
 }
+function commit(it, d, label) {
+  if (queued(it.id) || gone[it.id]) { render(); return; }
+  S.inbox = S.inbox.filter(function(x){ return x.id !== it.id; });
+  Q.push({ it: it, d: d }); saveQ();
+  tally(S, it, d);
+  window.lastId = it.id;
+  render();
+  toast('<b>'+esc(label)+'</b> · '+esc(it.store)+' $'+Number(it.amount).toFixed(2), true, COLORS[label] || COLORS[label+' LLC'] || '#8E8E8A');
+  send();
+}
+function send() {
+  if (sending || !Q.length || (!KEY && !DEMO)) return;
+  sending = true;
+  var q = Q[0];
+  call('sortItem', [q.it.id, q.d], function(){
+    sending = false; retry = 0; gone[q.it.id] = Date.now(); Q.shift(); saveQ();
+    if (q.undo) return takeBack(q.it.id);
+    if (Q.length) send(); else load();
+  }, function(e){
+    sending = false;
+    if (e.offline || /lock|timed? ?out|too many|try again later|service/i.test(e.message)) {   // hold on to it and try again
+      retry = Math.min(retry + 1, 6);
+      if (retry === 2) toast('Slow connection. Your sorts are saved and still going through.');
+      return setTimeout(send, 1500 * Math.pow(2, retry - 1));
+    }
+    Q.shift(); saveQ(); delete gone[q.it.id]; showErr(e); if (Q.length) send(); else load(true);
+  });
+}
+function takeBack(id) {
+  call('unsortItem', [id], function(){ delete gone[id]; if (Q.length) send(); else load(true); }, function(e){ showErr(e); if (Q.length) send(); else load(true); });
+}
+window.addEventListener('online', function(){ retry = 0; send(); });
 
 /* change how something already filed is filed: take it back out, fix the name if needed, file it again */
 function refile(it, d, store, after) {
   var where = d.dest === 'personal' ? 'Personal' : d.dest === 'home' ? 'Home' + (d.type ? ' · ' + d.type : '') : d.business + (d.type ? ' · ' + d.type : '');
   S.recent = (S.recent || []).map(function(r){ return r.id === it.id ? Object.assign({}, r, { where: where, store: store || r.store }) : r; });
   render();
-  var fail = function(e){ showErr(e); load(); };
+  gone[it.id] = Infinity;   // keep it out of the pile while it moves
+  var fail = function(e){ delete gone[it.id]; showErr(e); load(true); };
   call('unsortItem', [it.id], function(){
-    var file = function(){ call('sortItem', [it.id, d], function(){ toast('<b>Updated</b> · ' + esc(store || it.store) + ' → ' + esc(where)); load(); if (after) after(); }, fail); };
+    var file = function(){ call('sortItem', [it.id, d], function(){ gone[it.id] = Date.now(); toast('<b>Updated</b> · ' + esc(store || it.store) + ' → ' + esc(where)); load(); if (after) after(); }, fail); };
     if (store && store !== it.store) call('editItem', [it.id, { store: store }], file, fail); else file();
   }, fail);
 }
@@ -501,7 +546,13 @@ function refile(it, d, store, after) {
 function undo() {
   if (!window.lastId) return;
   var id = window.lastId; window.lastId = null; hideToast();
-  call('unsortItem', [id], function(){ load(); });
+  var i = Q.findIndex(function(q){ return q.it.id === id; });
+  if (i < 0) { render(); toast('Putting it back…'); return takeBack(id); }     // already saved
+  var q = Q[i];
+  tally(S, Object.assign({}, q.it, { amount: -q.it.amount }), q.d);
+  S.recent = S.recent.filter(function(r){ return r.id !== id; });
+  if (i === 0 && sending) { q.undo = true; saveQ(); render(); toast('Putting it back…'); return; }   // on its way: taken back right after
+  Q.splice(i, 1); saveQ(); S.inbox.unshift(q.it); render();                     // not sent yet: just don't
 }
 
 /* ── business sheet ── */
@@ -604,8 +655,9 @@ function openEdit(it) {
       keep();
       var c = { store: it._s, amount: it._a, date: it._d, kind: kind };
       if (!c.store || !(parseFloat(String(c.amount).replace(/[$,\s]/g,'')) > 0)) return toast('Need a store and an amount');
-      closeSheet();
-      call('editItem', [it.id, c], function(){ toast('Saved'); load(); });
+      it.store = c.store; it.amount = parseFloat(String(c.amount).replace(/[$,\s]/g,'')); it.kind = kind; it.guessed = false; it.edited = true;
+      window.renderLater = false; closeSheet(); render(); toast('Saved');
+      call('editItem', [it.id, c], function(){ load(); }, function(e){ showErr(e); load(true); });
     };
   }
   function keep(){ var a = document.getElementById('eStore'); if (!a) return; it._s = a.value.trim(); it._a = val('eAmt'); it._d = val('eDate'); }
@@ -710,14 +762,15 @@ function showErr(e){ toast('<span class="err" style="color:#B3261E">'+esc(e && e
     app.style.transition = 'transform .2s'; 
     if (dy > 120) {
       spinning = true; ind.textContent = 'Refreshing…'; ind.style.opacity = 1; app.style.transform = 'translateY(36px)';
-      call('getState', [], function(st){ S = st; try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch (e) {} render(); done(); prefetching = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
+      var asked = Date.now();
+      call('getState', [true], function(st){ S = settle(st, asked); try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch (e) {} render(); done(); prefetched = false; setTimeout(prefetchHistory, 300); }, function(e){ done(); showErr(e); });
     } else done();
     function done(){ spinning = false; app.style.transform = ''; ind.style.opacity = 0; setTimeout(function(){ app.style.transition = ''; }, 220); }
   });
 })();
 
 /* refresh when you come back to the app */
-document.addEventListener('visibilitychange', function(){ if (!document.hidden && S) load(); });
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && S) { retry = 0; send(); if (!Q.length) load(); } });
 
 /* ── demo data (only when opened outside Google, for previews) ── */
 function demo(fn, args) {
@@ -833,6 +886,7 @@ function pollBank() {
 
 resumePlaid();
 load();
+send();
 </script>
 </body>
 </html>
