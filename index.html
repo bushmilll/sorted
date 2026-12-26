@@ -204,6 +204,7 @@ function applyState(s, fromCache) {
 /* A reply that set off before a swipe finished saving still lists that charge. Leave those out. */
 function settle(s, asked) {
   if (!s || !s.inbox) return s;
+  if (s.types && s.types.indexOf('Parking') < 0) s.types.splice(s.types.indexOf('Travel') + 1 || s.types.length, 0, 'Parking');
   Object.keys(gone).forEach(function(id){ if (gone[id] < asked) delete gone[id]; });
   s.inbox = s.inbox.filter(function(x){ return !gone[x.id] && !queued(x.id); });
   Q.forEach(function(q){ if (!q.undo && !(s.recent || []).some(function(r){ return r.id === q.it.id; })) tally(s, q.it, q.d); });
@@ -786,7 +787,7 @@ function demo(fn, args) {
   if (window.__demo) return window.__demo;
   return window.__demo = {
     year: 2027, businesses: ['Bushmill LLC','Picture Magic LLC'], defaultBusiness: 'Bushmill LLC',
-    types: ['Gear & Hardware','Rentals','Film & Lab','Software','Subscriptions','Travel','Rideshare','Meals','Services','Office','Phone & Internet','Insurance','Fees & Taxes','Other'],
+    types: ['Gear & Hardware','Rentals','Film & Lab','Software','Subscriptions','Travel','Parking','Rideshare','Meals','Services','Office','Phone & Internet','Insurance','Fees & Taxes','Other'],
     homeTypes: ['Rent','Electric','Internet','Renters Insurance','Gas','Water'],
     stats: { 'Bushmill LLC': { spend: 6980, income: 31400 }, 'Picture Magic LLC': { spend: 1432, income: 10500 } }, personal: 3207, home: 2894,
     openInvoices: [{ row: 5, client: 'Kartel Ai', invoice: '1061', project: 'Lidl treatment deck', amount: 500, business: 'Bushmill LLC' }],
