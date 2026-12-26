@@ -345,7 +345,7 @@ function openHistory(which) {
       row.onclick = function(){
         var x = (list || []).find(function(y){ return String(y.id) === row.dataset.hid; }); if (!x) return;
         var where = which === 'Personal' ? 'Personal' : /^Home · /.test(x.type || '') ? x.type : which === 'Home' ? 'Home · ' + (x.type || '') : which + (x.type ? ' · ' + x.type : '');
-        openBiz({ id: x.id, store: x.store, amount: x.amount, kind: 'Expense', date: x.date }, { refile: true, where: where, after: function(){ openHistory(which); } });
+        openBiz({ id: x.id, store: x.store, amount: x.amount, kind: 'Expense', date: x.date, note: x.note || '' }, { refile: true, where: where, after: function(){ openHistory(which); } });
       };
     });
   };
@@ -481,7 +481,7 @@ function drawMonth() {
   Array.prototype.forEach.call(h.querySelectorAll('[data-x]'), function(row){ row.onclick = function(){
     var r = rows.find(function(y){ return String(y.x.id) === row.dataset.x; }); if (!r) return;
     var where = r.w === 'Personal' ? 'Personal' : r.home ? r.t : r.w + ' · ' + r.t;
-    openBiz({ id: r.x.id, store: r.x.store, amount: r.x.amount, kind: 'Expense', date: r.x.date }, { refile: true, where: where, after: loadMonths });
+    openBiz({ id: r.x.id, store: r.x.store, amount: r.x.amount, kind: 'Expense', date: r.x.date, note: r.x.note || '' }, { refile: true, where: where, after: loadMonths });
   }; });
 }
 
@@ -718,7 +718,7 @@ function openBiz(it, o) {
     if (w[0] === 'Personal') pick.personal = true;
     else if (w[0] === 'Home') { pick.business = 'Home'; pick.type = w[1] || ''; }
     else { pick.business = w[0] || S.defaultBusiness; pick.type = w[1] || ''; }
-    pick.store = it.store; pick.monthly = false;
+    pick.store = it.store; pick.monthly = false; pick.note = it.note || '';
   }
   if (pick.business === 'Home') pick.home = true;
   var sheet = document.getElementById('sheet');
@@ -742,7 +742,8 @@ function openBiz(it, o) {
       + '<button class="inv'+(pick.invoiceRow===0?' on':'')+'" data-row="0"><div class="grow"><div><b>New income</b></div><div>Not on an invoice yet</div></div></button>'
       + (pick.invoiceRow===0 ? '<input type="text" id="nClient" placeholder="Client" value="'+esc(it.store)+'"><input type="text" id="nService" placeholder="Service (e.g. Videography/Editing)">' : '');
     } else if (pick.personal) {
-      mid = '<label class="check"><span style="flex:1">Always file '+esc(it.store)+' like this</span><input type="checkbox" id="nRem"'+(keeps()?' checked':'')+'></label>';
+      mid = '<input type="text" id="nNote" placeholder="What was it? (optional)" value="'+esc(pick.note||'')+'">'
+        + '<label class="check"><span style="flex:1">Always file '+esc(it.store)+' like this</span><input type="checkbox" id="nRem"'+(keeps()?' checked':'')+'></label>';
     } else {
       var askWho = pick.type === 'Meals', askWhat = it.askWhat;
       mid = '<div class="lbl">Type</div><div class="chips">' + types.map(function(t){
@@ -773,7 +774,7 @@ function openBiz(it, o) {
     document.getElementById('nGo').onclick = function(){
       keepNote();
       var d;
-      if (pick.personal) d = { dest: 'personal', remember: keeps() };
+      if (pick.personal) d = { dest: 'personal', note: pick.note || '', remember: keeps() };
       else if (inc) {
         d = { dest: 'business', business: pick.business, invoiceRow: pick.invoiceRow || null };
         if (!pick.invoiceRow) { d.client = val('nClient'); d.service = val('nService'); }
